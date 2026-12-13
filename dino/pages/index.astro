@@ -1,0 +1,29 @@
+---
+import '@fontsource/fredoka/latin-600.css'
+import '@fontsource/fredoka/latin-700.css'
+import '@fontsource/nunito/latin-800.css'
+import '../base.css'
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<meta name="theme-color" content="#103c45"/>
+<meta name="description" content="Race a dinosaur up the mountain in 3D. Jump the logs, collect stars and dodge the dragon. Play solo or race up to two friends in a private room."/>
+<title>Dino Dash · Race to the summit</title>
+<link rel="icon" href="/summit.svg"/>
+<link rel="preload" as="fetch" href="/models/Trex.glb" crossorigin="anonymous"/>
+</head>
+<body>
+<main id="game" class="dash standalone" aria-label="Dino Dash">
+ <div id="stage" aria-hidden="true"><canvas id="world"></canvas></div>
+ <section id="play" aria-live="polite"><div class="dash-title"><h2>Dino <em>Dash</em></h2><p>Getting the trail ready…</p></div></section>
+ <noscript>Turn on JavaScript to play Dino Dash.</noscript>
+</main>
+<script>
+import {openDash} from '../../src/dash';
+openDash(document.querySelector<HTMLElement>('#play')!,()=>location.reload(),true);
+</script>
+</body>
+</html>

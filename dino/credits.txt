@@ -1,0 +1,12 @@
+Dino Dash
+Game code and original artwork released under the MIT licence.
+See /LICENSE.txt and https://github.com/johnellison/animal-adventures
+
+T. rex, Triceratops, Velociraptor and Parasaurolophus models
+Animated Dinosaur Pack by Quaternius, CC0 1.0
+https://quaternius.com/packs/animateddinosaurs.html
+https://creativecommons.org/publicdomain/zero/1.0/
+Materials, markings and staging adapted for the game.
+GLB distribution and licence manifest
+https://github.com/trebeljahr/quaternius-showcase/tree/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb
+https://github.com/trebeljahr/quaternius-showcase/blob/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/LICENSES.md

@@ -17,3 +17,7 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium webkit
       - run: npm test
+      - run: npm run package:dash
+      - run: npm ci --prefix dino-site
+      - run: npm run build --prefix dino-site
+      - run: npx playwright test --config dino/playwright.config.ts

@@ -1,5 +1,8 @@
 import {
   ArrowUp,
+  Users,
+  Volume2,
+  VolumeX,
   ArrowDown,
   ChevronLeft,
   ChevronRight,
@@ -50,7 +53,11 @@ function icon(nodes: IconNode) {
   );
 }
 export const mountainIcon = icon(MountainSnow);
-export function openDash(panel: HTMLElement, exit: () => void) {
+export function openDash(
+  panel: HTMLElement,
+  exit: () => void,
+  standalone = false,
+) {
   let c = newClimb(false, selected);
   let network: ReturnType<typeof connectRoom> | undefined;
   let others: Climb[] | undefined;
@@ -69,7 +76,7 @@ export function openDash(panel: HTMLElement, exit: () => void) {
   const options = { signal: events.signal };
   const find = (q: string) => panel.querySelector<HTMLElement>(q)!;
   const home =
-    '<button class="glass round" aria-label="Expedition room" data-dash="home">' +
+    `<button class="glass round" aria-label="${standalone ? "Dino Dash menu" : "Expedition room"}" data-dash="home">` +
     icon(House) +
     "</button>";
   const pause =
@@ -92,21 +99,27 @@ export function openDash(panel: HTMLElement, exit: () => void) {
     revision++;
     panel.innerHTML =
       top() +
-      '<div class="dash-sheet"><h2>Dino Dash</h2><p>The 3D trail couldn’t load. Check your connection and that 3D graphics are enabled.</p><button data-dash="home" class="gold">Back to the globe</button></div>';
+      `<div class="dash-sheet"><h2>Dino Dash</h2><p>The 3D trail couldn’t load. Check your connection and that 3D graphics are enabled.</p><button data-dash="home" class="gold">${standalone ? "Try again" : "Back to the globe"}</button></div>`;
+  }
+  function soundIcon() {
+    return icon(audio.sound ? Volume2 : VolumeX);
   }
   function ready() {
     mode = "ready";
     c = newClimb(c.expert, selected);
     loaded = false;
     const ticket = ++revision;
+    const party =
+      location.protocol === "file:"
+        ? ""
+        : `<button class="teal party" data-dash="online" disabled>${standalone ? icon(Users) : ""}Play together</button>`;
+    const level = `<button class="glass" data-dash="level" aria-pressed="${c.expert}">${c.expert ? "Expert" : "Easy"}</button>`;
     panel.innerHTML =
-      top(
-        location.protocol === "file:"
-          ? ""
-          : '<button class="teal party" data-dash="online" disabled>Play together</button>',
-      ) +
+      (standalone
+        ? `<div class="dash-top">${level}<button class="glass round" aria-label="Sound" aria-pressed="${audio.sound}" data-dash="sound">${soundIcon()}</button></div>`
+        : top(party)) +
       `<div class="dash-title"><h2>Dino <em>Dash</em></h2>
-      <p>Beat Pip to the summit!</p></div>
+      <p>${standalone ? "Race to the summit!" : "Beat Pip to the summit!"}</p></div>
       <div class="dash-picker glass">
         <button data-dash="prev" aria-label="Previous dinosaur">${icon(ChevronLeft)}</button>
         <strong aria-live="polite">${racers[selected].name}</strong>
@@ -115,7 +128,7 @@ export function openDash(panel: HTMLElement, exit: () => void) {
       <div class="dash-launch">
         <p>Jump the logs. Duck the dragon!<br/>Tap or press Space for both.</p>
         <div><button class="gold" data-dash="start" disabled>${icon(Play)} Loading…</button>
-        <button class="glass" data-dash="level" aria-pressed="${c.expert}">${c.expert ? "Expert" : "Easy"}</button></div>
+        ${standalone ? party : level}</div>
       </div>`;
     world!
       .choose(selected)
@@ -128,7 +141,8 @@ export function openDash(panel: HTMLElement, exit: () => void) {
           '[data-dash="online"]',
         );
         if (party) party.disabled = false;
-        button.innerHTML = icon(Flag) + "Start race";
+        button.innerHTML =
+          icon(Flag) + (standalone ? "Race solo" : "Start race");
         if (location.hash.startsWith("#join=") && !menu) {
           const code = location.hash.slice(6).toUpperCase();
           history.replaceState(null, "", location.pathname + location.search);
@@ -516,6 +530,11 @@ export function openDash(panel: HTMLElement, exit: () => void) {
         "[data-dash]",
       );
       switch (target?.dataset.dash) {
+        case "sound":
+          audio.toggle();
+          target.innerHTML = soundIcon();
+          target.setAttribute("aria-pressed", String(audio.sound));
+          break;
         case "home":
           if (
             network &&
@@ -527,7 +546,8 @@ export function openDash(panel: HTMLElement, exit: () => void) {
           )
             return;
           disconnect();
-          leave();
+          if (standalone && loaded) ready();
+          else leave();
           break;
         case "online":
           if (loaded) onlineMenu();
@@ -619,7 +639,8 @@ export function openDash(panel: HTMLElement, exit: () => void) {
           if (menu) {
             disconnect();
             ready();
-          } else leave();
+          } else if (standalone && loaded) ready();
+          else leave();
         }
       }
     },

@@ -8,7 +8,8 @@
     "build": "astro check && astro build",
     "preview": "astro preview",
     "test": "playwright test",
-    "map": "node scripts/map.mjs"
+    "map": "node scripts/map.mjs",
+    "package:dash": "node scripts/package-dash.mjs"
   },
   "engines": {
     "node": ">=22.12.0"

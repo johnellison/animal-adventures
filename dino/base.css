@@ -1,0 +1,227 @@
+:root {
+  font-family: Nunito, sans-serif;
+  color: #fff8df;
+  background: #102f36;
+  font-weight: 800;
+  --ink: #123837;
+  --cream: #fff7de;
+  --yellow: #ffcf48;
+  --glass: #0a2e31e8;
+  --head: Fredoka, system-ui, sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+p {
+  margin: 0;
+}
+body {
+  overscroll-behavior: none;
+}
+button {
+  cursor: pointer;
+  font: 600 clamp(16px, 1.4vw, 22px)/1.13 var(--head);
+  color: inherit;
+  position: relative;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.52em;
+  border: none;
+  background: none;
+  border-radius: 3em;
+  min-height: 46px;
+  padding: 0.66em 1.12em;
+  transition:
+    filter 0.16s,
+    transform 0.16s;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+button:focus-visible {
+  outline: 4px solid #fff;
+  box-shadow: 0 0 0 8px #088586;
+}
+@media (hover: hover) {
+  button:hover {
+    transform: translateY(-3px);
+    filter: brightness(1.12);
+  }
+}
+button:active {
+  transform: translateY(2px) scale(0.98);
+}
+svg {
+  width: 1.24em;
+  height: 1.24em;
+  flex: none;
+}
+.glass {
+  background: var(--glass);
+  box-shadow:
+    0 4px 0 #071c20a6,
+    0 6px 16px #130e0a45,
+    inset 0 1px 1px #ffe9ab33;
+  border: 1.5px solid #ffeb9b70;
+  color: var(--cream);
+}
+.round {
+  width: clamp(46px, 4vw, 58px);
+  aspect-ratio: 1;
+  padding: 0;
+}
+.gold,
+.teal {
+  color: #382507;
+  background: linear-gradient(#ffe375, #ffb724);
+  border: 2px solid #ffe98a;
+  box-shadow:
+    0 5px #ac500c,
+    0 8px #561f0777,
+    0 10px 18px #1d0c0440,
+    inset 0 -3px #ff9f1c;
+  font-weight: 600;
+}
+.main {
+  font-size: clamp(22px, 2.18em, 40px);
+  padding: 0.68em 1.22em 0.72em;
+}
+.teal {
+  color: #fffae6;
+  background: linear-gradient(#208778, #116659);
+  box-shadow:
+    0 5px #063f38,
+    0 7px #061e2066,
+    inset 0 -2px #09534a;
+  border-color: #5cbb95;
+}
+.link {
+  font-size: clamp(16px, 1.36em, 23px);
+  padding: 0.5em 0.8em;
+  color: var(--cream);
+  text-shadow:
+    0 2px 4px #0a1715,
+    0 1px 10px #0a1715;
+}
+#game {
+  position: relative;
+  height: 100dvh;
+  overflow: hidden;
+  background: linear-gradient(#225c7d, #70c4d9 36%, #102f36);
+}
+#world {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.standalone .dash-title {
+  top: 5%;
+}
+.standalone .dash-title h2 {
+  font-size: clamp(40px, min(11vw, 12vh), 120px);
+}
+.standalone .dash-launch {
+  bottom: 6%;
+  display: flex;
+  align-items: center;
+  flex-direction: column-reverse;
+  gap: 18px;
+}
+.standalone .dash-launch p {
+  font-size: clamp(16px, 2.5vh, 25px);
+  margin: 0;
+}
+.standalone .dash-launch button {
+  font-size: clamp(19px, min(2.3vw, 3.6vh), 32px);
+  min-width: 8.7em;
+  padding: 0.66em 1em;
+}
+.standalone .dash-picker {
+  left: 50%;
+  top: 64%;
+  transform: translate(-50%, -50%);
+}
+.standalone .dash-top [data-dash="level"] {
+  min-width: 5em;
+}
+.standalone button:disabled {
+  opacity: 0.75;
+  cursor: wait;
+}
+.standalone #play:has(.dash-picker) {
+  background: linear-gradient(
+    0deg,
+    #05212ded,
+    transparent 38%,
+    transparent 72%,
+    #17345580
+  );
+}
+.standalone .dash-top {
+  top: max(3.3%, env(safe-area-inset-top));
+}
+@media (max-width: 600px) {
+  .standalone .dash-title {
+    top: 12%;
+  }
+  .standalone .dash-title h2 {
+    font-size: 15vw;
+  }
+  .standalone .dash-launch > div {
+    gap: 10px;
+    width: 94%;
+  }
+  .standalone .dash-launch button {
+    font-size: clamp(15px, 4.4vw, 21px);
+    min-width: 0;
+    padding: 0.75em 0.83em;
+  }
+  .standalone .dash-launch {
+    bottom: 6%;
+  }
+}
+@media (max-height: 620px) {
+  .standalone .dash-title {
+    top: 3%;
+  }
+  .standalone .dash-title p {
+    display: none;
+  }
+  .standalone .dash-launch {
+    bottom: 5%;
+    gap: 10px;
+  }
+  .standalone .dash-launch p {
+    display: none;
+  }
+  .standalone .dash-picker {
+    top: 65%;
+  }
+  .standalone .dash-launch button {
+    padding: 0.5em 0.86em;
+  }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  .standalone .dash-picker {
+    left: 22%;
+    top: 78%;
+    font-size: 16px;
+  }
+  .standalone .dash-launch {
+    left: 70%;
+    bottom: 14%;
+    width: 55%;
+  }
+  .standalone .dash-launch button {
+    font-size: clamp(14px, 2.55vw, 19px);
+    min-width: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+}

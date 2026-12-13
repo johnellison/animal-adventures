@@ -6,6 +6,8 @@ Solve 107 wildlife mysteries. Start in the Americas, meet dinosaurs and explore 
 
 ## Dino Dash
 
+[Play Dino Dash directly](https://dino-dash-mountain.vercel.app) to open the standalone dinosaur picker. Choose **Race solo** or **Play together**. Everyone in a room must use the same site. The standalone game has its own room service, so Wild Atlas room codes stay in Wild Atlas.
+
 Choose Dino Dash in the expedition room. Pick a T. rex, Velociraptor or Triceratops with the arrows. Tap Easy to switch to Expert for a quicker opponent. Start the race and your dinosaur runs uphill automatically. Beat Pip, the blue dinosaur, to the summit.
 
 Tap the trail, use Jump, or press Space or ↑ when a star gets close. Each race shuffles the gaps and stacks of one to four logs, with two open stretches where you can jump just for a star. Stars give a speed boost. Hit a stack and you stop until you jump. Watch for two dragon dives. When Jump changes to **Duck**, tap once or press Space to duck until the dragon passes. If it catches you, it lifts you for about a second before letting go. Pause using the pause button, P or Escape. Switching tabs pauses the race too. Your fastest time stays on this device. The 3D race needs WebGL. You can return to the globe at any time without changing your expedition or fox race.
@@ -58,6 +60,19 @@ Open [localhost](http://127.0.0.1:4313). To work on the game with hot reload, ru
 Serving only `dist/` supports solo play. For online racing, deploy the repository root to Vercel with a dedicated private Blob store connected via `BLOB_READ_WRITE_TOKEN` and set a random `CRON_SECRET` in production. The room API stores hashed seat identifiers, dinosaur choices, readiness and race timing including jumps. A daily job removes expired data. Never put these secrets in client code.
 
 Astro 6.3.8 is pinned as a development tool. Its build toolchain has known advisories. Keep the development server private and build only trusted content. Do not enable server rendering, remote image processing or public uploads without reassessing the dependencies.
+
+### Deploy Dino Dash separately
+
+Run these commands from the repository root. The packaging step copies the racing modules, four models, independent start page, credits and room API into the ignored `dino-site/` directory. Repeat it after changing a race module.
+
+```sh
+npm run package:dash
+npm ci --prefix dino-site
+npm run build --prefix dino-site
+npx playwright test --config dino/playwright.config.ts
+```
+
+Deploy from inside `dino-site/` using its own Vercel project link. Configure a separate private Blob store and production `CRON_SECRET` for that project. Keep the repository root linked to Wild Atlas. For solo play, the standalone static output is `dino-site/dist/`.
 
 ## Build an encounter
 
