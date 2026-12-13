@@ -186,7 +186,7 @@ header button {
   overflow: hidden;
   box-shadow: 0 10px 30px #00191a77;
 }
-#still.map canvas {
+#still.map img {
   width: 200%;
   height: 100%;
 }

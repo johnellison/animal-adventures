@@ -2,14 +2,14 @@ import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { animals, tile } from "./animals";
 import { scenery } from "./habitat";
-import { atlas, buildGlobe } from "./globe";
+import { mapSource, buildGlobe } from "./globe";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#world")!;
 const stage = document.querySelector<HTMLElement>("#stage")!;
 const still = document.querySelector<HTMLElement>("#still")!;
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 const loader = new GLTFLoader();
-const globe = buildGlobe(atlas());
+const globe = buildGlobe();
 const scene = new T.Scene();
 const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 50);
 camera.position.z = 7;
@@ -218,7 +218,9 @@ function fallback() {
   still.style.cssText = active < 0 ? "" : tile(active);
   still.innerHTML = active < 0 ? "" : revealed ? "" : "?";
   if (active < 0) {
-    const map = atlas();
+    const map = new Image();
+    map.alt = "";
+    map.src = mapSource;
     still.append(map);
   }
 }

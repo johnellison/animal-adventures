@@ -37,6 +37,8 @@ Only publish the contents of `dist/` as static files. Astro 6.3.8 is pinned as a
 
 The route, source links and copy live in [animals.ts](src/animals.ts). The order also indexes the habitat and portrait sheets, biome scenery, sound cues and camera angles. A new stop needs a matching entry in those resources, answer choices and route navigation. The stage loads local glTF models and falls back to illustrated portraits when 3D is unavailable.
 
+The globe uses a pre-rendered map texture so that young players on slower devices can start quickly. After installing the test browsers, run `npm run map` to regenerate it from the world-atlas data.
+
 ## Credits
 
 The game code and original illustrations are distributed under the [MIT license](LICENSE) to the extent rights apply. See [asset credits and third-party licences](public/credits.txt). Wildlife references are linked in the encounter data. Please check factual clues against a park, scientific or museum source before contributing.
