@@ -236,6 +236,7 @@ export function openDash(panel: HTMLElement, exit: () => void) {
   document.addEventListener(
     "keydown",
     (e) => {
+      if (e.repeat && e.code === "Space" && mode === "run") e.preventDefault();
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       if (e.key === "Escape" || e.code === "KeyP") {
         if (mode === "run") stop();

@@ -3,7 +3,7 @@
 export const finish = 240;
 export const logs = [16, 36, 58, 74, 96, 119, 136, 153, 176, 195, 214, 230];
 export const stride = 6;
-export const airtime = 1.18;
+export const airtime = 1.38;
 export const jumpHeight = (t: number) => Math.max(0, 8.4 * t * (1 - t));
 export function newClimb(expert = false) {
   return {

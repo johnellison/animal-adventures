@@ -135,7 +135,8 @@ export function dashScene() {
   );
   scene.add(sun);
   let time = 0,
-    transition = 0;
+    transition = 0,
+    coast = 0;
   function render(
     renderer: T.WebGLRenderer,
     c: Climb,
@@ -153,14 +154,25 @@ export function dashScene() {
     time += dt;
     transition = intro ? 0 : reduce ? 1 : Math.min(1, transition + dt * 0.82);
     const u = transition ** 2 * (3 - 2 * transition);
-    const x = c.distance,
+    // Follow the winner through the gate and let the player land on the plateau.
+    // The official race clock stops at the line.
+    coast = c.done ? (reduce ? 1 : Math.min(1, coast + dt)) : 0;
+    const x = c.distance + 4 * (1 - (1 - coast) ** 2),
       ground = altitude(x),
       z = bend(x);
     player.update(
       x,
       1.55,
-      c.jump / airtime,
-      running ? (c.stumble ? 0.35 : c.boost ? 1.22 : 1) : 0,
+      Math.max(0, c.jump / airtime - coast),
+      running
+        ? c.stumble
+          ? 0.35
+          : c.boost
+            ? 1.22
+            : 1
+        : c.done && coast < 0.9
+          ? 1 - coast * 0.6
+          : 0,
       dt,
     );
     rival.base.visible = !intro;
@@ -182,10 +194,10 @@ export function dashScene() {
     // Start beside the chosen dinosaur, then pull back into a tracking shot.
     const portrait = aspect < 1;
     const widthScale = Math.max(1, (intro ? 0.96 : 1.24) / aspect);
-    const distance = (7.25 + 4.2 * u) * widthScale;
-    const offset = portrait ? 0 : -1.65;
+    const distance = (7.8 + 3.65 * u) * widthScale;
+    const offset = portrait ? 0 : -1.55;
     const aim = offset + (2.65 - offset) * u;
-    const rise = 1.06 + 0.84 * u;
+    const rise = 0.96 + 0.94 * u;
     const angle = reduce ? -0.43 : 0.36 - 0.89 * u;
     const y = ground + rise;
     camera.position.set(
