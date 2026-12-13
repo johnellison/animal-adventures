@@ -348,7 +348,13 @@ function recordingButton() {
     return '<small class="recNote">Recording unavailable</small>';
   return button(
     "listen",
-    playing ? "Stop" : id === "snake" ? "Hear a relative" : "Listen",
+    playing
+      ? "Stop"
+      : audio.isHabitat(id)
+        ? "Forest sounds"
+        : id === "snake"
+          ? "Hear a relative"
+          : "Listen",
     playing ? "VolumeX" : "Ear",
     "glass clip",
   );
@@ -401,7 +407,7 @@ function render() {
 }
 function reveal() {
   if (mode !== "mystery") return;
-  stopAudio();
+  if (!audio.isHabitat(animals[index].id)) stopAudio();
   mode = "reveal";
   found.add(index);
   save();
@@ -428,7 +434,11 @@ function act(value: string) {
     stopSpin();
     if (action === "random") return;
   }
-  if (action !== "listen" && playing) {
+  if (
+    action !== "listen" &&
+    playing &&
+    (!audio.isHabitat(animals[index].id) || action === "sound")
+  ) {
     stopAudio();
     render();
   }
@@ -461,7 +471,7 @@ function act(value: string) {
  <p>Choose Reveal to meet the animal. Tap the numbered facts and ? for a question. Next animal stays on the trail.</p>
  <p>Drag to turn the globe. Hover over a pin to see the place, then click to visit. Choose Spin the globe for a surprise. Tap Stop spin to cancel. Tap during a flight to skip the journey. At Destinations, choose a region to explore first.</p>
  <p>Keys · 1, 2, 3 for clues, G to guess, R to reveal, N for next. Use the arrows to rotate.</p>
- <p class="note">Listen plays real recordings on selected stops. The rattlesnake clip is a family example. The bald eagle recording also features coots. The whale calls were recorded in Alaska. Mute silences all sounds. Progress stays on this device.</p>
+ <p class="note">Listen plays real recordings on selected stops. Forest sounds plays a quiet night recording from Cayo, Belize. Tap Stop or move to the next animal to end it. The rattlesnake clip is a family example. The bald eagle recording also features coots. The whale calls were recorded in Alaska. Mute silences all sounds. Progress stays on this device.</p>
  ${button("close", "Got it", "Check", "teal")}`,
       );
       break;

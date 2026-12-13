@@ -25,6 +25,14 @@ https://github.com/trebeljahr/quaternius-showcase/tree/e47a86cdc6a7c57ea8c8e5156
 https://github.com/trebeljahr/quaternius-showcase/blob/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/LICENSES.md
 Materials, markings and staging are adapted in the game.
 
+Forest sounds in the Belize encounter
+“Belize - Jungle at Night” by RTB45, recorded in Cayo, Belize, 2015
+https://freesound.org/people/RTB45/sounds/325320/
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Excerpt from 6 to 51 seconds, level adjusted, faded and looped.
+This is regional habitat ambience, not a recording of a jaguar.
+
 Wildlife field recordings (public domain, trimmed with fades and level adjustments)
 Yellowstone National Park Sound Library
 https://www.nps.gov/yell/learn/photosmultimedia/soundlibrary.htm

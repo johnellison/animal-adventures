@@ -1,5 +1,6 @@
 // Audio is opt-in per recording. The only instrument cue is the discovery chord.
 const recordings: Record<string, string> = {
+  jaguar: "/audio/belize.mp3",
   wolf: "/audio/wolf.mp3",
   snake: "/audio/snake.mp3",
   eagle: "/audio/bald-eagle.mp3",
@@ -29,12 +30,14 @@ export function toggle() {
     localStorage.setItem("wild-atlas-mute", sound ? "no" : "yes");
   } catch {}
 }
+export const isHabitat = (id: string) => id === "jaguar";
 export const available = (id: string) => !!recordings[id];
 export async function recording(id: string, ended: (failed: boolean) => void) {
   stop();
   if (!sound || !recordings[id]) return;
   const a = new Audio(recordings[id]);
   player = a;
+  a.loop = isHabitat(id);
   a.volume = 0.72;
   function finish(failed: boolean) {
     if (player === a) {
@@ -51,7 +54,6 @@ export async function recording(id: string, ended: (failed: boolean) => void) {
   }
 }
 export function success() {
-  stop();
   if (!sound || !window.AudioContext) return;
   try {
     if (!ctx) {

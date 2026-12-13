@@ -2,6 +2,34 @@ import { test, expect, type Page } from "@playwright/test";
 import { animals, regions, allIds, itinerary, shuffle } from "../src/animals";
 import { existsSync } from "node:fs";
 
+// Local headless WebKit can play through the host speakers. Silence only the
+// test browser output, leaving the game controls, decoding and timing intact.
+test.beforeEach(async ({ page }) => {
+  if (process.env.CI) return;
+  await page.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      this.muted = true;
+      return play.call(this);
+    };
+    if (!window.AudioNode) return;
+    const connect = AudioNode.prototype.connect;
+    Object.defineProperty(AudioNode.prototype, "connect", {
+      configurable: true,
+      writable: true,
+      value: function (this: AudioNode, ...args: unknown[]) {
+        if (args[0] === this.context.destination) {
+          const silent = this.context.createGain();
+          silent.gain.value = 0;
+          Reflect.apply(connect, silent, [this.context.destination]);
+          args[0] = silent;
+        }
+        return Reflect.apply(connect, this, args);
+      },
+    });
+  });
+});
+
 const click = async (p: Page, id: string) => {
   const scope = (await p.locator("dialog").isVisible()) ? "dialog" : "main";
   await p
@@ -329,4 +357,40 @@ test("only a pin opens an encounter and its hover label names the location", asy
     await expect(p.locator(".location")).toHaveText("Yellowstone, USA");
     await expect(p.locator(".pin-tip")).toBeHidden();
   }
+});
+
+test("Belize ambience is optional, continuous across clues and stops on departure", async ({
+  page: p,
+}) => {
+  await p.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      if (this.src.includes("/audio/belize.mp3"))
+        Object.assign(window, { forest: this });
+      return play.call(this);
+    };
+  });
+  await p.goto("/");
+  await click(p, "start");
+  const state = () =>
+    p.evaluate(() => {
+      const a = (window as Window & { forest?: HTMLAudioElement }).forest;
+      return a ? [a.paused, a.loop] : null;
+    });
+  expect(await state()).toBeNull();
+  await p.getByRole("button", { name: "Forest sounds" }).click();
+  await expect.poll(state).toEqual([false, true]);
+  await click(p, "clue:1");
+  await click(p, "reveal");
+  expect(await state()).toEqual([false, true]);
+  await click(p, "listen");
+  expect(await state()).toEqual([true, true]);
+  await click(p, "listen");
+  await click(p, "sound");
+  expect(await state()).toEqual([true, true]);
+  await click(p, "sound");
+  await click(p, "listen");
+  await expect.poll(state).toEqual([false, true]);
+  await click(p, "next");
+  expect(await state()).toEqual([true, true]);
 });
