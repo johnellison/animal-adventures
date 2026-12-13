@@ -2,7 +2,8 @@ import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { modelUrl } from "./stage";
 import { altitude, bend, ridge, slope } from "./ridge";
-import { airtime, finish, jumpHeight, type Climb } from "./climb";
+import { dragon } from "./dragon";
+import { airtime, finish, captureTime, jumpHeight, type Climb } from "./climb";
 
 export const racers = [
   { model: "Trex", name: "T. rex", colour: 0x38ad71, accent: 0x9dcc56 },
@@ -71,11 +72,34 @@ async function dinosaur(index: number) {
     air: number,
     rate: number,
     dt: number,
+    state?: Climb,
+    smooth = false,
+    reduce = false,
   ) {
+    // Ease corrections from delayed remote inputs without changing scores.
+    if (smooth && Math.abs(base.position.x - x) < 14)
+      x = Math.min(
+        base.position.x + dt * 12,
+        T.MathUtils.damp(base.position.x, x, 13, dt),
+      );
     base.position.set(x, altitude(x) + 0.055, bend(x) + lane);
     base.rotation.z = slope(x);
     body.rotation.y = -Math.atan(0.106 * Math.cos(x * 0.066));
-    const lift = jumpHeight(air);
+    const target = state?.caught
+      ? reduce
+        ? 0.35
+        : 1.25 * Math.sin((Math.PI * state.caught) / captureTime)
+      : jumpHeight(air);
+    const lift = smooth
+      ? T.MathUtils.damp(body.position.y, target, 16, dt)
+      : target;
+    body.scale.y = T.MathUtils.damp(
+      body.scale.y,
+      state?.duck ? 0.48 : 1,
+      23,
+      dt || 1,
+    );
+
     body.position.y = lift;
     body.rotation.z = air ? 0.26 * Math.sin(air * 2 * Math.PI) : 0;
     shadow.scale.set(1.54 - lift * 0.22, 0.66 - lift * 0.1, 1);
@@ -98,6 +122,7 @@ export function dashScene() {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(43, 1, 0.1, 240);
   const { distant, hurdles } = ridge(scene);
+  const fly = dragon(scene);
   const cache = new Map<number, ReturnType<typeof dinosaur>>();
   function get(index: number) {
     if (!cache.has(index)) {
@@ -170,9 +195,9 @@ export function dashScene() {
       x,
       1.55,
       Math.max(0, c.jump / airtime - coast),
-      running
-        ? c.stumble
-          ? 0.35
+      running && !c.done
+        ? c.blocked || c.caught
+          ? 0
           : c.boost
             ? 1.22
             : 1
@@ -180,32 +205,50 @@ export function dashScene() {
           ? 1 - coast * 0.6
           : 0,
       dt,
+      c,
+      false,
+      reduce,
     );
     rival.base.visible = !intro && !competitors;
     for (const d of lineup.values()) if (d !== player) d.base.visible = false;
     if (competitors)
       for (const [i, other] of competitors.entries()) {
         const remote = lineup.get(other.dino)!;
-        remote.base.visible = !intro;
+        remote.base.visible = !intro && Math.abs(other.distance - x) < 24;
+        if (!remote.base.visible) continue;
         remote.update(
           other.distance,
           competitors.length === 1 ? -1.55 : -0.25 - i * 1.94,
           other.jump / airtime,
-          running && !other.done ? (other.stumble ? 0.35 : 1) : 0,
+          running && !other.done && !other.blocked && !other.caught
+            ? other.boost
+              ? 1.22
+              : 1
+            : 0,
           dt,
+          other,
+          true,
+          reduce,
         );
       }
-    rival.update(c.rival, -1.55, 0, running && c.rival < finish ? 0.93 : 0, dt);
-    for (const [i, { star, branch, x: at, y, z: lane }] of hurdles.entries()) {
-      const missed = c.missed.has(i);
-      const roll = missed ? Math.min(1, (x - at) / 1.4) : 0;
-      branch.visible = roll < 1 && !(reduce && missed);
-      branch.position.set(
-        at + roll * 2,
-        y + 0.34 + roll * 1.5 - 4 * roll ** 2,
-        lane + roll * 5,
+    if (rival.base.visible) {
+      const gap = c.logs.find((at) => Math.abs(at - c.rival) < 3.8);
+      rival.update(
+        c.rival,
+        -1.55,
+        gap === undefined ? 0 : 0.5 + (gap - c.rival) / 7.6,
+        running && c.rival < finish ? 0.93 : 0,
+        dt,
       );
-      branch.rotation.set(-roll * 0.75, roll * 1.6, -3 * roll);
+    }
+    fly(c, time, reduce);
+    for (const [i, { star, pile, marker }] of hurdles.entries()) {
+      const at = c.logs[i];
+      marker.visible = at - x > -16 && at - x < 38;
+      if (!marker.visible) continue;
+      if (marker.position.x !== at)
+        marker.position.set(at, altitude(at), bend(at));
+      for (let h = 0; h < pile.length; h++) pile[h].visible = h < c.stacks[i];
       star.visible = i >= c.passed;
       star.rotation.y = -0.48 + (reduce ? 0 : Math.sin(time * 2.4) * 0.55);
       star.rotation.z = reduce ? 0 : Math.sin(time * 2.6) * 0.08;

@@ -1,31 +1,104 @@
 import { test, expect } from "@playwright/test";
-import { newClimb, advanceClimb, leap, logs, finish } from "../src/climb";
+import {
+  newClimb,
+  advanceClimb,
+  leap,
+  act,
+  danger,
+  finish,
+  standings,
+  trail,
+} from "../src/climb";
 
-test("the climb always reaches the summit and rewards timing", () => {
-  function race(hits: number, expert = false, step = 0.05) {
-    const c = newClimb(expert);
-    for (let t = 0; t < 60 && !c.done; t += step) {
-      const ahead = logs[c.passed] - c.distance;
-      if (c.passed < hits && ahead < 4 && ahead > 2) leap(c);
-      advanceClimb(c, step);
+test("every lane shares a shuffled trail with room for both dives", () => {
+  const layouts = new Set<string>();
+  for (let seed = 0; seed < 120; seed++) {
+    const { logs, attacks, stacks } = trail(seed);
+    layouts.add(logs.join());
+    expect(new Set(stacks)).toEqual(new Set([0, 1, 2, 3, 4]));
+    expect(
+      new Set(logs.slice(1).map((at, i) => at - logs[i])).size,
+    ).toBeGreaterThan(1);
+    expect(logs.every((x, i) => !i || x - logs[i - 1] >= 13)).toBe(true);
+    expect(
+      attacks.every((at) => logs.every((x) => Math.abs(at - x) >= 10)),
+    ).toBe(true);
+    const racers = standings(
+      [0, 1, 2].map((dino) => ({ dino, jumps: [], left: false, ready: true })),
+      30000,
+      seed,
+    );
+    expect(
+      racers.every(
+        (r) =>
+          r.blocked &&
+          r.distance === logs[0] - 2.2 &&
+          r.logs.join() === logs.join(),
+      ),
+    ).toBe(true);
+  }
+  expect(layouts.size).toBeGreaterThan(110);
+});
+
+test("standing jumps clear every stack, empty stretches never stop the runner", () => {
+  const c = newClimb(false, 1, 12);
+  for (let i = 0; i < 10; i++) {
+    advanceClimb(c, 12);
+    expect(c.blocked).toBe(true);
+    expect(c.stacks[c.passed]).toBeGreaterThan(0);
+    const x = c.distance;
+    advanceClimb(c, 1);
+    expect(c.distance).toBe(x);
+    act(c);
+    advanceClimb(c, 0.6);
+    expect(c.distance).toBeGreaterThan(x);
+  }
+  advanceClimb(c, 10);
+  expect(c.done).toBe(true);
+  expect(c.won).toBe(false);
+  expect(c.stars).toBe(10);
+});
+
+test("ducking saves both capture delays and jump timing survives replay", () => {
+  function race(seed: number, dodge: boolean, step: number) {
+    const c = newClimb(true, 0, seed),
+      jumps: number[] = [];
+    let caught = false;
+    for (let ms = 0; ms < 53000 && !c.done; ms += step) {
+      if (
+        !c.caught &&
+        !c.jump &&
+        !c.duck &&
+        ((danger(c) && dodge) || c.logs[c.passed] - c.distance < 4.5)
+      ) {
+        act(c);
+        jumps.push(ms);
+      }
+      advanceClimb(c, step / 1000);
+      if (c.caught) caught = true;
     }
-    expect(c.done).toBe(true);
+    expect(caught).toBe(!dodge);
     expect(c.distance).toBe(finish);
-    expect(c.passed).toBe(logs.length);
-    expect(c.stars).toBe(hits);
+    expect(c.stars).toBe(12);
+    expect(c.dragon).toBe(2);
+    const [result] = standings(
+      [{ dino: 0, jumps, ready: true, left: false }],
+      53000,
+      seed,
+    );
+    expect(result.seconds).toBeCloseTo(c.seconds, 1);
+    expect(result.stars).toBe(12);
     const end = { ...c };
     leap(c);
     advanceClimb(c, 1);
     expect(c).toEqual(end);
-    return c;
+    return c.seconds;
   }
-  expect(race(0).won).toBe(false);
-  expect(race(6).won).toBe(true);
-  expect(race(6, true).won).toBe(false);
-  expect(race(10, true, 0.1).won).toBe(true);
-  const perfect = race(12, true);
-  expect(perfect.won).toBe(true);
-  expect(race(12, true, 0.016).seconds).toBeCloseTo(perfect.seconds, 1);
+  for (let seed = 0; seed < 12; seed++) {
+    const perfect = race(seed, true, 50);
+    expect(race(seed, false, 50)).toBeGreaterThan(perfect + 2);
+    expect(race(seed, true, 16)).toBeCloseTo(perfect, 1);
+  }
 });
 
 test("select, jump, pause and return to the globe", async ({

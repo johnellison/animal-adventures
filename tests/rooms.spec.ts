@@ -27,9 +27,17 @@ test("private rooms handle concurrent joins, race inputs, replay and closure", a
   const [host, guest, third, other] = ["a", "b", "c", "d"].map((x) =>
     x.repeat(32),
   );
-  const { code } = await update(store, { op: "create", key: host, dino: 1 });
+  await expect(update(store, { op: "create", key: host })).rejects.toThrow(
+    /Refresh/,
+  );
+  const { code, course } = await update(store, {
+    rules: 2,
+    op: "create",
+    key: host,
+    dino: 1,
+  });
   const send = (op: string, key: string, now = Date.now(), at?: number) =>
-    update(store, { op, code, key, round: 1, dino: 1, at }, now);
+    update(store, { rules: 2, op, code, key, round: 1, dino: 1, at }, now);
   await Promise.all([send("join", guest), send("join", third)]);
   const lobby = await send("join", host);
   expect(lobby.me).toBe(1);
@@ -41,20 +49,30 @@ test("private rooms handle concurrent joins, race inputs, replay and closure", a
   await expect(send("sync", other)).rejects.toThrow(/not found/);
   await expect(send("join", other)).rejects.toThrow(/full/);
   await expect(send("start", host)).rejects.toThrow(/ready/);
+  const pick = (key: string, dino: number) =>
+    update(store, { op: "choose", key, code, round: 1, dino });
+  const previous = (await send("sync", guest)).me;
+  expect((await pick(guest, 1)).me).toBe(previous);
+  expect((await pick(host, previous)).me).toBe(previous);
+  expect((await send("sync", guest)).me).toBe(1);
   await Promise.all([host, guest, third].map((key) => send("ready", key)));
   await expect(send("start", guest)).rejects.toThrow(/host/);
   const { start } = await send("start", host);
+  expect((await pick(host, 1)).me).toBe(previous);
   await send("jump", host, start + 2050, 2000);
   await send("jump", host, start + 2150, 2000);
   await send("jump", host, start + 2200, 9000);
   const race = await send("jump", host, start + 9000, 4000);
   expect(race.players[0].jumps).toEqual([2000]);
-  const runners = standings(race.players, timeout);
-  expect(runners[0].seconds).toBeLessThan(runners[1].seconds);
-  expect(runners.every((r) => r.done)).toBe(true);
+  expect((await send("sync", guest)).course).toBe(course);
+  expect((await send("sync", third)).course).toBe(course);
+  const runners = standings(race.players, timeout, race.course);
+  expect(runners[0].distance).toBeGreaterThan(runners[1].distance);
+  expect(runners.every((r) => r.blocked)).toBe(true);
   await expect(send("again", host, start + 5000)).rejects.toThrow(/Wait/);
   await send("leave", third);
   const again = await send("again", host, start + 56000);
+  expect(again.course).not.toBe(course);
   expect(again.round).toBe(2);
   expect(again.players).toHaveLength(2);
   expect((await send("ready", host)).players[0]).toMatchObject({

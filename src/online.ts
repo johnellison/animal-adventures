@@ -3,6 +3,7 @@ import type { Entrant } from "./climb";
 export type Room = {
   code: string;
   version: number;
+  course: number;
   round: number;
   start: number;
   me: number;
@@ -39,12 +40,20 @@ export function connectRoom(
   function elapsed() {
     return Math.floor(Date.now() + offset - (room?.start ?? 0));
   }
-  async function call(op: string, at?: number) {
+  async function call(op: string, at?: number, choice = dino) {
     const start = Date.now();
     const response = await fetch("/api/room", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ op, code, key, dino, round: room?.round, at }),
+      body: JSON.stringify({
+        rules: 2,
+        op,
+        code,
+        key,
+        dino: choice,
+        round: room?.round,
+        at,
+      }),
       cache: "no-store",
       signal: AbortSignal.timeout(9000),
     });
@@ -88,7 +97,7 @@ export function connectRoom(
     if (!closed)
       timer = window.setTimeout(
         poll,
-        room.start && elapsed() < 53000 ? 460 : 1100,
+        room.start && elapsed() < 53000 ? 200 : 850,
       );
   }
   async function open() {

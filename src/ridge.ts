@@ -1,5 +1,5 @@
 import * as T from "three";
-import { finish, logs } from "./climb";
+import { finish, stationCount } from "./climb";
 
 // The same continuous surface positions the runners, track and scenery.
 export function altitude(x: number) {
@@ -368,7 +368,7 @@ export function ridge(scene: T.Scene) {
     });
     scene.add(inst);
   }
-  const logShape = new T.CylinderGeometry(0.36, 0.36, 2.8, 12);
+  const logShape = new T.CylinderGeometry(0.205, 0.205, 6.4, 12);
   const bark = new T.MeshLambertMaterial({ color: 0x74361f });
   const wood = new T.MeshLambertMaterial({ color: 0xffcd76 });
   const shape = new T.Shape();
@@ -392,22 +392,25 @@ export function ridge(scene: T.Scene) {
     emissiveIntensity: 0.47,
     roughness: 0.45,
   });
-  const hurdles = logs.map((x) => {
-    const z = bend(x) + 1.54,
-      y = altitude(x);
-    const log = new T.Mesh(logShape, bark);
-    log.rotation.x = Math.PI / 2;
-    const branch = new T.Group();
-    branch.position.set(x, y + 0.34, z);
-    scene.add(branch);
-    branch.add(log);
-    const end = new T.Mesh(new T.CircleGeometry(0.29, 12), wood);
-    end.position.z = 1.41;
-    branch.add(end);
+  const hurdles = Array.from({ length: stationCount }, () => {
+    const marker = new T.Group();
+    scene.add(marker);
+    const pile = Array.from({ length: 4 }, (_, i) => {
+      const log = new T.Mesh(logShape, bark);
+      log.rotation.x = Math.PI / 2;
+      const branch = new T.Group();
+      branch.position.y = 0.205 + i * 0.398;
+      branch.add(log);
+      const end = new T.Mesh(new T.CircleGeometry(0.158, 12), wood);
+      end.position.z = 3.21;
+      branch.add(end);
+      marker.add(branch);
+      return branch;
+    });
     const star = new T.Mesh(gem, gold);
-    star.position.set(x, y + 2.87, z);
-    scene.add(star);
-    return { star, branch, x, y, z };
+    star.position.set(0, 2.87, 1.55);
+    marker.add(star);
+    return { star, pile, marker };
   });
   return { distant, hurdles };
 }

@@ -438,3 +438,137 @@
     margin: 0.5em 0 0;
   }
 }
+.dino-options {
+  display: flex;
+  gap: 6px;
+  margin-top: 12px;
+}
+.dino-options button {
+  flex: 1;
+  padding: 8px 2px;
+  background: #082825;
+  color: #fff8d8;
+  border: 2px solid #78a595;
+  font: 600 clamp(13px, 3.6vw, 17px) var(--head);
+  border-radius: 14px;
+}
+.dino-options button[aria-pressed="true"] {
+  color: #ffde6d;
+  border-color: #ffcb3a;
+}
+.dino-options small {
+  display: block;
+  font: 700 13px var(--body, sans-serif);
+  margin-top: 4px;
+}
+.dash-bottom button[hidden] {
+  display: none;
+}
+.dash-bottom button.duck {
+  background: #8042af;
+  color: white;
+  border-color: #f5d0ff;
+  box-shadow: 0 4px #4f226d;
+}
+.race-scores,
+.summit-badge {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--glass);
+  color: #fff4bd;
+  font: 600 clamp(14px, 2vw, 21px) var(--head);
+  white-space: pre;
+  border-radius: 32px;
+  padding: 5px 12px;
+  pointer-events: none;
+}
+.race-scores {
+  top: calc(3.3% + clamp(64px, 5.9vw, 90px));
+}
+.race-scores:empty {
+  display: none;
+}
+.summit-badge {
+  bottom: 16%;
+  font-size: clamp(20px, 3vw, 34px);
+  color: #ffe270;
+  border: 2px solid #ffe270;
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+}
+.summit-badge svg {
+  width: 1.5em;
+  height: 1.5em;
+}
+.summit-stars {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.summit-stars i {
+  position: absolute;
+  top: 0;
+  opacity: 0;
+  color: #ffd44a;
+  font: normal 32px/1 var(--head);
+}
+.summit-stars i:nth-child(3n) {
+  color: #83f8ce;
+}
+.summit-stars i:nth-child(3n + 1) {
+  color: #fff0bf;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .summit-stars i {
+    animation: starfall 1.4s ease-out both;
+  }
+  @keyframes starfall {
+    0% {
+      transform: translateY(-40px) rotate(0deg);
+      opacity: 0;
+    }
+    15% {
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(85vh) rotate(150deg);
+      opacity: 0;
+    }
+  }
+}
+.dash-result > svg {
+  color: #ffd447;
+}
+.dash-result {
+  max-height: 95%;
+  overflow: auto;
+}
+@media (max-height: 500px) {
+  .race-scores {
+    top: calc(3.3% + 62px);
+    font-size: 13px;
+    padding: 2px 8px;
+  }
+  .summit-badge {
+    bottom: 22%;
+  }
+}
+.dash-result.lobby {
+  left: 50%;
+  width: min(94%, 465px);
+}
+@media (min-width: 950px) and (min-aspect-ratio: 6/5) {
+  .dash-result.lobby {
+    left: 73%;
+    width: min(46%, 465px);
+  }
+}
+@media (max-width: 380px) {
+  .race-scores {
+    font-size: 12px;
+    padding: 5px 7px;
+  }
+}
