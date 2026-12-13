@@ -4,6 +4,12 @@
 
 Solve 107 wildlife mysteries. Start in the Americas, meet dinosaurs and explore habitats from the Arctic to the reefs of Indonesia. Each animal has three clues, an illustrated reveal, three facts and a question. Fifteen also have interactive 3D models. Play at your own pace, for one stop or the entire expedition.
 
+## Dino Dash
+
+Choose Dino Dash in the expedition room. Pick a T. rex, Velociraptor or Triceratops with the arrows. Tap Easy to switch to Expert for a quicker opponent. Start the race and your dinosaur runs uphill automatically. Beat Pip, the blue dinosaur, to the summit.
+
+Tap the trail, use Jump, or press Space or ↑ when a star gets close. Clear a log for a star and a speed boost. A missed jump only slows you down. Pause using the pause button, P or Escape. Switching tabs pauses the race too. Your fastest time stays on this device. The 3D race needs WebGL. You can return to the globe at any time without changing your expedition or fox race.
+
 ## Race the Fox
 
 Play as one team. Pick a picture and lock in each guess. Collect five stars before the fox collects three paw prints for misses. Each shuffled race has up to seven different animals. Expert mode allows two clues and no peek. The race and regular expedition save separately on this device. Review answers on the result screen, then race again.

@@ -186,6 +186,8 @@ function sidewinder() {
     );
   return { model, clips: [] as T.AnimationClip[] };
 }
+export const modelUrl = (item: { model: string }) =>
+  "/models/" + item.model + ".glb";
 function load(i: number) {
   if (!pool.has(i)) {
     const item = animals[i];
@@ -193,7 +195,7 @@ function load(i: number) {
       i === 2
         ? Promise.resolve(sidewinder())
         : loader
-            .loadAsync("/models/" + item.model + ".glb")
+            .loadAsync(modelUrl(item))
             .then((g) => ({ model: g.scene, clips: g.animations }));
     pool.set(
       i,
@@ -313,7 +315,19 @@ function resize() {
   camera.right = -camera.left;
   camera.updateProjectionMatrix();
 }
+type QuestFrame = (renderer: T.WebGLRenderer, seconds: number) => void;
+let quest: QuestFrame | undefined;
+let onLost: (() => void) | undefined;
+export function sideQuest(frame?: QuestFrame, failure?: () => void) {
+  quest = frame;
+  onLost = failure;
+  if (!renderer) return false;
+  renderer.setPixelRatio(Math.min(frame ? 1.15 : 1.65, devicePixelRatio));
+  resize();
+  return true;
+}
 function lost() {
+  onLost?.();
   renderer = undefined;
   land();
   if (glide) {
@@ -602,6 +616,12 @@ export function init(select: (i: number) => void, stop: () => void) {
     if (!renderer) return;
     requestAnimationFrame(draw);
     if (document.hidden || ms - last < 1000 / 45) return;
+    if (quest) {
+      const dt = Math.min(0.1, (ms - last) / 1000);
+      last = ms;
+      quest(renderer, dt);
+      return;
+    }
     if (glide) {
       const u = Math.min(1, Math.max(0, (ms - glide.time) / glide.duration));
       heading = goal = glide.from + glide.delta * (1 - (1 - u) ** 2);

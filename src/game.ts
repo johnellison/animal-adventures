@@ -1,3 +1,4 @@
+import { openDash, mountainIcon } from "./dash";
 import { calls, environment } from "./recordings";
 import {
   BookOpen,
@@ -107,7 +108,7 @@ let index = -1,
   playing: "habitat" | "listen" | undefined,
   unavailable: "habitat" | "listen" | undefined,
   spinning = false;
-let mode: "home" | "mystery" | "reveal" | "complete" = "home";
+let mode: "dash" | "home" | "mystery" | "reveal" | "complete" = "home";
 const size = animals.length;
 let visited = new Set<number>();
 try {
@@ -183,6 +184,7 @@ const circle = (action: string, label: string, symbol: Icon) =>
 const portrait = (i: number) =>
   `<span class="art" style="${portraitStyle(i)}"></span>`;
 function nav() {
+  if (mode === "dash") return;
   const home = mode === "home";
   header.innerHTML = `<div>${!home ? circle("home", "Expedition room", "House") : ""}${button("journal", "Field journal", "BookOpen", "glass journal", `<span>Field journal</span><b>${found.size}/${size}</b>`)}</div>
  <div>${circle("help", "How to play", "CircleHelp")}${circle("sound", audio.sound ? "Mute sound" : "Turn on sound", audio.sound ? "Volume2" : "VolumeX")}${document.fullscreenEnabled ? circle("full", document.fullscreenElement ? "Exit full screen" : "Full screen", document.fullscreenElement ? "Minimize" : "Maximize") : ""}</div>`;
@@ -203,6 +205,7 @@ function home() {
  <h1>Wild<br/><em>Atlas</em></h1></div>
  <p>Can you solve ${size} animal mysteries?</p>
  ${button("start", started ? "Continue expedition" : "Start expedition", "Play", "gold main")}
+ <button class="teal dash-enter" data-do="dash">${mountainIcon} Dino Dash</button>
  <div class="smallnav">${button("map", "Destinations", "Map", "link")}${button("race", "Race the Fox", "Trophy", "link")}</div>
  </div>
  <div class="globe-label">${button("random", "Spin the globe", "Rotate3d", "plaque", "Spin the globe")}
@@ -570,6 +573,13 @@ function act(value: string) {
  ${button("close", "Got it", "Check", "teal")}`,
       );
       break;
+    case "dash":
+      stopAudio();
+      mode = "dash";
+      game.className = "dash";
+      header.innerHTML = "";
+      openDash(play, home);
+      break;
     case "race":
       raceIntro();
       break;
@@ -692,7 +702,15 @@ document.addEventListener("click", (e) => {
   }
 });
 document.addEventListener("keydown", (e) => {
-  if (dialog.open || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (
+    mode === "dash" ||
+    dialog.open ||
+    e.repeat ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.altKey
+  )
+    return;
   const k = e.key.toLowerCase();
   if (k === "arrowleft" || k === "arrowright") {
     if (spinning) stopSpin();
