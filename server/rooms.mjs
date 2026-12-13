@@ -1,0 +1,143 @@
+import { createHash, randomInt } from "node:crypto";
+
+const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+export const lifetime = 90 * 60 * 1000;
+const newCode = () =>
+  Array.from({ length: 8 }, () => alphabet[randomInt(alphabet.length)]).join(
+    "",
+  );
+export class RoomError extends Error {}
+function requireValue(ok, message) {
+  if (!ok) throw new RoomError(message);
+}
+const unavailable =
+  "Room not found or closed. Check the code or ask for a new one.";
+
+// The room code admits a new player. Only the private session key permits
+// controlling that seat. Never include a key or its hash in a response.
+export async function update(store, request, now = Date.now()) {
+  const { op, key, dino, round, at } = request;
+  requireValue(
+    typeof key === "string" && /^[0-9a-f]{32}$/.test(key),
+    "Invalid session.",
+  );
+  const id = createHash("sha256").update(key).digest("hex");
+  const code = op === "create" ? newCode() : request.code;
+  requireValue(
+    typeof code === "string" && /^[A-HJ-NP-Z2-9]{8}$/.test(code),
+    unavailable,
+  );
+  const path = "races/" + code + ".json";
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const saved = op === "create" ? null : await store.read(path);
+    const room =
+      op === "create"
+        ? { created: now, version: 0, round: 1, start: 0, players: [] }
+        : saved?.room;
+    requireValue(room && now - room.created < lifetime, unavailable);
+    const players = room.players;
+    let me = players.find((p) => p.id === id);
+    let changed = false;
+    if (op === "create" || op === "join") {
+      if (!me) {
+        requireValue(
+          !room.start,
+          "Race already started. Join after the finish.",
+        );
+        requireValue(
+          players.length < 3,
+          "All three racers are here. This room is full.",
+        );
+        const available = [0, 1, 2].filter(
+          (n) => !players.some((p) => p.dino === n),
+        );
+        me = {
+          id,
+          dino: available.includes(dino) ? dino : available[0],
+          ready: false,
+          jumps: [],
+          left: false,
+        };
+        players.push(me);
+        changed = true;
+      }
+    }
+    requireValue(me && !me.left, unavailable);
+    const host = me === players[0];
+    if (op === "leave" && host) {
+      if (await store.remove(path, saved.etag)) return { closed: true };
+      continue;
+    }
+    if (op === "leave") {
+      if (room.start) me.left = true;
+      else players.splice(players.indexOf(me), 1);
+      changed = true;
+    } else if (op === "ready" && !room.start && round === room.round) {
+      if (!me.ready) {
+        me.ready = true;
+        changed = true;
+      }
+    } else if (op === "start" && !room.start && round === room.round) {
+      requireValue(host, "Only the host can start.");
+      requireValue(
+        players.length >= 2 && players.every((p) => p.ready),
+        "Wait until everyone is ready.",
+      );
+      requireValue(
+        now - room.created < lifetime - 65000,
+        "Room expiring. Create a new race.",
+      );
+      room.start = Date.now() + 5500;
+      changed = true;
+    } else if (op === "jump" && room.start && round === room.round) {
+      const elapsed = now - room.start;
+      const times = me.jumps;
+      const interval = 1300;
+      const prev = times.at(-1) ?? -interval;
+      // Only accept fresh inputs. Scores and finish times are computed from
+      // these events, never sent by players. Repeated submissions are harmless.
+      if (
+        Number.isInteger(at) &&
+        at >= 0 &&
+        at <= 53000 &&
+        at >= elapsed - 3000 &&
+        at <= elapsed + 500 &&
+        at - prev >= interval
+      ) {
+        times.push(at);
+        changed = true;
+      }
+    } else if (op === "again" && room.start && round === room.round) {
+      requireValue(host, "Only the host can reset the room.");
+      requireValue(now - room.start >= 37000, "Wait for the last runner.");
+      room.round++;
+      room.start = 0;
+      room.players = players.filter((p) => !p.left);
+      for (const p of room.players) {
+        p.ready = false;
+        p.jumps = [];
+      }
+      changed = true;
+    }
+    if (changed) {
+      room.version++;
+      if (!(await store.save(path, room, saved?.etag))) continue;
+    }
+    if (op === "leave") return { closed: true };
+    return {
+      code,
+      version: room.version,
+      round: room.round,
+      start: room.start,
+      me: me.dino,
+      host,
+      players: room.players.map(({ dino, jumps, ready, left }) => ({
+        dino,
+        jumps,
+        ready,
+        left,
+      })),
+    };
+  }
+  throw new RoomError("Busy race. Try again.");
+}

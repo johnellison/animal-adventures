@@ -328,3 +328,113 @@
     bottom: 4%;
   }
 }
+.dash-top .party {
+  padding: 0.66em 0.95em;
+}
+.lobby {
+  max-height: 94%;
+  overflow-y: auto;
+  z-index: 3;
+  padding: clamp(16px, 3.2vh, 30px);
+  width: min(94%, 465px);
+}
+.lobby h2 {
+  font-size: clamp(29px, 5.2vh, 46px);
+}
+.lobby p {
+  font-size: clamp(16px, 2.4vh, 21px);
+}
+.lobby .gold {
+  font-size: clamp(18px, 2.7vh, 26px);
+}
+.enter-code,
+.seats > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.enter-code input {
+  min-width: 0;
+  width: 100%;
+  padding: 12px 10px;
+  border-radius: 20px;
+  border: 2px solid #e2c887;
+  color: #123837;
+  text-align: center;
+  font: 600 19px var(--head);
+  text-transform: uppercase;
+  background: var(--cream);
+}
+.room-status {
+  display: block;
+  margin: 0.95em 0 0;
+  line-height: 1.3;
+  color: #fff2c0;
+  font-size: 16px;
+}
+.room-code {
+  margin: 0.4em 0;
+  color: #ffd655;
+  font: 700 clamp(30px, 5vh, 46px) var(--head);
+  letter-spacing: 0.07em;
+}
+.invite {
+  font-size: 16px;
+  min-height: 36px;
+  padding: 8px 16px;
+}
+.seats {
+  margin: 16px 0;
+}
+.seats > div {
+  padding: 0.56em 0.2em;
+  border-bottom: 1px solid #ffffff44;
+  font-size: clamp(15px, 2.3vh, 20px);
+}
+.seats span {
+  color: #a8f6c4;
+}
+.lobby .link {
+  min-height: 35px;
+  font-size: 17px;
+  margin-top: 9px;
+}
+.live-label {
+  font: 600 16px var(--head);
+  border-radius: 20px;
+  background: var(--glass);
+  padding: 9px;
+  color: #acffdd;
+}
+.dash-track i:nth-child(3) {
+  background: #fe7143;
+  border-color: #ffd7ae;
+  transform: translate(-50%, -127%);
+}
+@media (max-width: 700px) {
+  .dash-top .party {
+    font-size: 16px;
+    padding: 0.45em 0.75em;
+  }
+  .dash-title {
+    top: 13%;
+  }
+  .dash-stats {
+    gap: 6px;
+  }
+}
+@media (max-height: 530px) {
+  .lobby .seats > div {
+    padding: 4px;
+  }
+  .lobby .room-code {
+    margin: 0.25em 0;
+  }
+  .lobby .seats {
+    margin: 6px 0;
+  }
+  .lobby .room-status {
+    margin: 0.5em 0 0;
+  }
+}

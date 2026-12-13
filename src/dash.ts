@@ -11,11 +11,21 @@ import {
   Trophy,
   type IconNode,
 } from "lucide";
-import { advanceClimb, finish, leap, logs, newClimb } from "./climb";
+import {
+  advanceClimb,
+  finish,
+  logs,
+  newClimb,
+  standings,
+  leap,
+  timeout,
+  type Climb,
+} from "./climb";
 import { dashScene, racers } from "./dashScene";
 import { sideQuest } from "./stage";
 import * as audio from "./audio";
 import "./dash.css";
+import { connectRoom, previousCode } from "./online";
 
 let world: ReturnType<typeof dashScene> | undefined;
 let selected = 0;
@@ -40,7 +50,12 @@ function icon(nodes: IconNode) {
 }
 export const mountainIcon = icon(MountainSnow);
 export function openDash(panel: HTMLElement, exit: () => void) {
-  let c = newClimb();
+  let c = newClimb(false, selected);
+  let network: ReturnType<typeof connectRoom> | undefined;
+  let others: Climb[] | undefined;
+  let view = "",
+    busy = false;
+  let menu = false;
   let mode: "ready" | "run" | "paused" | "end" = "ready";
   let loaded = false,
     revision = 0,
@@ -63,6 +78,7 @@ export function openDash(panel: HTMLElement, exit: () => void) {
   const top = (extra = "") =>
     '<div class="dash-top">' + home + extra + "</div>";
   function leave() {
+    network?.close();
     closed = true;
     events.abort();
     sideQuest();
@@ -79,11 +95,15 @@ export function openDash(panel: HTMLElement, exit: () => void) {
   }
   function ready() {
     mode = "ready";
-    c = newClimb(c.expert);
+    c = newClimb(c.expert, selected);
     loaded = false;
     const ticket = ++revision;
     panel.innerHTML =
-      top() +
+      top(
+        location.protocol === "file:"
+          ? ""
+          : '<button class="teal party" data-dash="online" disabled>Play together</button>',
+      ) +
       `<div class="dash-title"><h2>Dino <em>Dash</em></h2>
       <p>Beat Pip to the summit!</p></div>
       <div class="dash-picker glass">
@@ -92,7 +112,7 @@ export function openDash(panel: HTMLElement, exit: () => void) {
         <button data-dash="next" aria-label="Next dinosaur">${icon(ChevronRight)}</button>
       </div>
       <div class="dash-launch">
-        <p>Tap or press Space to jump logs.<br/>Catch stars for a burst of speed!</p>
+        <p>Tap or press Space to jump.<br/>Catch stars for a burst of speed!</p>
         <div><button class="gold" data-dash="start" disabled>${icon(Play)} Loading…</button>
         <button class="glass" data-dash="level" aria-pressed="${c.expert}">${c.expert ? "Expert" : "Easy"}</button></div>
       </div>`;
@@ -103,7 +123,16 @@ export function openDash(panel: HTMLElement, exit: () => void) {
         loaded = true;
         const button = find('[data-dash="start"]') as HTMLButtonElement;
         button.disabled = false;
+        const party = panel.querySelector<HTMLButtonElement>(
+          '[data-dash="online"]',
+        );
+        if (party) party.disabled = false;
         button.innerHTML = icon(Flag) + "Start race";
+        if (location.hash.startsWith("#join=") && !menu) {
+          const code = location.hash.slice(6).toUpperCase();
+          history.replaceState(null, "", location.pathname + location.search);
+          if (/^[A-Z2-9]{8}$/.test(code)) onlineMenu(code);
+        }
       })
       .catch(() => {
         if (!closed && revision === ticket) error();
@@ -116,42 +145,62 @@ export function openDash(panel: HTMLElement, exit: () => void) {
       top(
         `<div class="dash-stats glass"><span class="star-score">${icon(Star)}<b></b></span>
       <div class="dash-course"><div><span class="height"></span><span class="lead"></span></div>
-      <div class="dash-track"><i></i><i></i></div></div>${mountainIcon}</div>` +
-          pause,
+      <div class="dash-track"><i></i><i></i>${others?.length === 2 ? "<i></i>" : ""}</div></div>${mountainIcon}</div>` +
+          (network ? '<span class="live-label">Live</span>' : pause),
       ) +
       `<div class="dash-bottom"><span class="dash-tip"></span><button data-dash="jump" class="gold">${icon(ArrowUp)} Jump</button></div>`;
     stats();
   }
+  const name = (id: number) => racers[id].name;
   function stats() {
     find(".star-score b").textContent = c.stars + "/" + logs.length;
     find(".height").textContent = Math.floor((c.distance / finish) * 100) + "%";
-    find(".lead").textContent =
-      c.distance >= c.rival ? "You lead" : "Pip leads";
-    find(".dash-track i").style.left = (c.distance / finish) * 100 + "%";
-    find(".dash-track i+i").style.left = (c.rival / finish) * 100 + "%";
-    const ahead = logs[c.passed] - c.distance;
-    const jump = ahead < 5.7 && ahead > 0.65 && !c.jump;
+    const ahead = others?.filter(
+      (o) => o.distance > c.distance || (o.done && o.seconds < c.seconds),
+    ).length;
+    find(".lead").textContent = others
+      ? ahead
+        ? ahead === 1
+          ? "2nd"
+          : "3rd"
+        : "1st"
+      : c.distance >= c.rival
+        ? "You lead"
+        : "Pip leads";
+    const markers = panel.querySelectorAll<HTMLElement>(".dash-track i");
+    [c.distance, ...(others?.map((o) => o.distance) ?? [c.rival])].forEach(
+      (d, i) => (markers[i].style.left = (d / finish) * 100 + "%"),
+    );
+    const dist = logs[c.passed] - c.distance;
+    const jump = dist < 5.7 && dist > 0.65 && !c.jump;
     const tip = find(".dash-tip");
-    tip.textContent = c.stumble
-      ? "Keep going!"
-      : c.boost
-        ? "Star boost!"
-        : jump
-          ? "Jump now!"
-          : c.passed === 0
-            ? "Tap anywhere to jump"
-            : c.passed === logs.length
-              ? "Summit ahead!"
-              : "";
+    tip.textContent = c.done
+      ? "Waiting at the summit…"
+      : c.stumble
+        ? "Keep going!"
+        : c.boost
+          ? "Star boost!"
+          : jump
+            ? "Jump now!"
+            : c.passed === 0
+              ? "Tap anywhere to jump"
+              : c.passed === logs.length
+                ? "Summit ahead!"
+                : "";
     tip.classList.toggle("now", jump);
+    if (network)
+      find(".live-label").textContent = network.snapshot()?.late
+        ? "Sync…"
+        : "Live";
   }
   function stop() {
-    if (mode !== "run") return;
+    if (mode !== "run" || network) return;
     mode = "paused";
     panel.innerHTML =
       top() +
-      `<div class="dash-sheet"><h2>Race paused</h2><p>Jump when the star gets close.</p><button class="gold" data-dash="resume">${icon(Play)} Resume race</button>
-    <button class="link" data-dash="reset">Choose a dinosaur</button></div>`;
+      `<div class="dash-sheet"><h2>Race paused</h2><p>Jump when the star gets close.</p>
+     <button class="gold" data-dash="resume">${icon(Play)} Resume race</button>
+     <button class="link" data-dash="reset">Choose a dinosaur</button></div>`;
   }
   function end() {
     mode = "end";
@@ -165,16 +214,172 @@ export function openDash(panel: HTMLElement, exit: () => void) {
     if (c.won) audio.success();
     panel.innerHTML =
       top() +
-      `<div class="dash-sheet dash-result">
-      ${icon(c.won ? Trophy : MountainSnow)}
+      `<div class="dash-sheet dash-result">${icon(c.won ? Trophy : MountainSnow)}
       <h2>${c.won ? "You win!" : "Pip wins!"}</h2>
       <p>You reached the summit in ${c.seconds.toFixed(1)}s.<br/>${c.stars} of ${logs.length} stars · ${record ? "New best time!" : "Best " + best.toFixed(1) + "s"}</p>
       <button class="gold" data-dash="again">${icon(Flag)} Race again</button>
       <button class="link" data-dash="reset">Choose a dinosaur</button></div>`;
   }
+  function message(text: string) {
+    const status = panel.querySelector(".room-status");
+    if (status) status.textContent = text;
+  }
+  function onlineMenu(code = previousCode()) {
+    menu = true;
+    mode = "ready";
+    view = "";
+    others = undefined;
+    panel.innerHTML =
+      top() +
+      `<div class="dash-sheet lobby"><h2>Play together</h2>
+      <p>2–3 players · One screen each</p>
+      <button class="gold" data-dash="create">Create room</button>
+      <p>Or join with a private code</p>
+      <div class="enter-code"><input autocomplete="off" aria-label="Room code" maxlength="10" placeholder="Room code" spellcheck="false">
+      <button class="teal" data-dash="join">Join</button></div>
+      <small class="room-status" role="status">Use a dinosaur instead of your name.</small>
+      <button class="link" data-dash="reset">Back to Dino Dash</button></div>`;
+    (find("input") as HTMLInputElement).value = code;
+  }
+  function disconnect() {
+    network?.close();
+    network = undefined;
+    others = undefined;
+    menu = false;
+    busy = false;
+    view = "";
+  }
+  async function enter(create: boolean) {
+    if (busy) return;
+    const code = create
+      ? ""
+      : (find("input") as HTMLInputElement).value
+          .toUpperCase()
+          .replace(/[ -]/g, "");
+    if (!create && !/^[A-HJ-NP-Z2-9]{8}$/.test(code)) {
+      message("Enter the eight letters or numbers.");
+      return;
+    }
+    busy = true;
+    const ticket = ++revision;
+    message("Getting your dinosaurs ready…");
+    const net = connectRoom(code, selected, (text) => {
+      if (net !== network) return;
+      disconnect();
+      c = newClimb(c.expert, selected);
+      onlineMenu("");
+      message(text);
+    });
+    try {
+      await world!.prepare();
+      if (ticket !== revision || closed) return;
+      await net.open();
+      if (ticket !== revision || closed) {
+        net.close();
+        return;
+      }
+      selected = net.snapshot()!.me;
+      await world!.choose(selected);
+      if (ticket !== revision || closed) {
+        net.close();
+        return;
+      }
+      c = newClimb(true, selected);
+      network = net;
+      view = "";
+    } catch (e) {
+      net.close();
+      if (ticket === revision)
+        message(e instanceof Error ? e.message : "Could not join. Try again.");
+    } finally {
+      if (ticket === revision) busy = false;
+    }
+  }
+  async function request(op: string) {
+    if (!network || busy) return;
+    busy = true;
+    message("Connecting…");
+    try {
+      await network.call(op);
+      view = "";
+    } catch (e) {
+      message(e instanceof Error ? e.message : "Please retry.");
+    } finally {
+      busy = false;
+    }
+  }
+  function onlineFrame() {
+    const r = network!.snapshot()!;
+    const myself = r.players.find((p) => p.dino === r.me)!;
+    const group = r.players.filter((p) => !p.left || p.dino === r.me);
+    const closeButton = `<button class="link" data-dash="reset">${r.host ? "Close room" : "Leave room"}</button>`;
+    if (!r.start) {
+      mode = "ready";
+      others = undefined;
+      const key = "lobby" + r.version + r.late;
+      if (view === key) return;
+      view = key;
+      const all = r.players.length > 1 && r.players.every((p) => p.ready);
+      const action = !myself.ready
+        ? '<button class="gold" data-dash="ready">I’m ready</button>'
+        : r.host && all
+          ? '<button class="gold" data-dash="launch">Start together</button>'
+          : "";
+      panel.innerHTML =
+        top() +
+        `<div class="dash-sheet lobby"><h2>Race room</h2>
+      <div class="room-code">${r.code.slice(0, 4)} ${r.code.slice(4)}</div>
+      <button class="glass invite" data-dash="copy">Copy invite link</button>
+      <div class="seats">${r.players.map((p) => `<div><b>${name(p.dino)}${p.dino === r.me ? " · You" : ""}</b><span>${p.ready ? "Ready ✓" : "Joined"}</span></div>`).join("")}</div>
+      ${action}
+      <small class="room-status" role="status">${r.late ? "Reconnecting…" : !myself.ready ? "Your dinosaur runs in the front lane." : r.players.length < 2 ? "Share the code with your racers." : !all ? "Waiting for everyone to be ready…" : r.host ? "All ready!" : "Waiting for the host…"}</small>
+      ${closeButton}</div>`;
+      return;
+    }
+    if (r.ms < 0) {
+      mode = "ready";
+      const seconds = Math.ceil(-r.ms / 1000);
+      if (view === "count" + seconds) return;
+      view = "count" + seconds;
+      panel.innerHTML = `<div class="dash-sheet"><h2>${seconds}</h2><p>You’re ${name(r.me)}. Race in the front lane!<br/>Tap or press Space to jump.</p></div>`;
+      return;
+    }
+    const results = standings(group, r.ms);
+    c = results.find((p) => p.dino === r.me)!;
+    others = results.filter((p) => p !== c);
+    const done =
+      results.every((p) => p.done) &&
+      r.ms > Math.max(...results.map((p) => p.seconds)) * 1000 + 3700;
+    if ((done || r.ms > timeout + 3700) && !r.late) {
+      const key = "result" + r.version;
+      if (view === key) return;
+      view = key;
+      mode = "end";
+      results.sort(
+        (a, b) =>
+          Number(b.done) - Number(a.done) ||
+          a.seconds - b.seconds ||
+          b.distance - a.distance,
+      );
+      const won = c.done && c.seconds === results[0].seconds;
+      panel.innerHTML =
+        top() +
+        `<div class="dash-sheet lobby dash-result"><h2>${won ? "You win!" : results[0].done ? name(results[0].dino) + " wins!" : "Time’s up!"}</h2>
+        <div class="seats">${results.map((p) => `<div><b>${name(p.dino)}${p === c ? " · You" : ""}</b><span>${p.done ? p.seconds.toFixed(2) + "s" : Math.floor((p.distance / finish) * 100) + "%"} · ★ ${p.stars}</span></div>`).join("")}</div>
+        ${r.host ? '<button class="gold" data-dash="rematch">Race again</button>' : "<p>Waiting for the host</p>"}
+        <small class="room-status" role="status"></small>${closeButton}</div>`;
+      return;
+    }
+    if (view !== "racing") {
+      view = "racing";
+      run();
+    }
+    stats();
+  }
   let painted = "";
   function frame(renderer: import("three").WebGLRenderer, dt: number) {
     if (!loaded) return;
+    if (network) onlineFrame();
     const still = mode === "paused" || (mode !== "run" && reduce.matches);
     const key =
       mode +
@@ -186,12 +391,17 @@ export function openDash(panel: HTMLElement, exit: () => void) {
       renderer.domElement.height;
     if (still && key === painted) return;
     painted = key;
-    if (mode === "run") {
+    if (!network && mode === "run") {
       advanceClimb(c, dt);
       if (c.done) end();
       else stats();
     }
-    world!.render(renderer, c, mode, dt, reduce.matches);
+    world!.render(renderer, c, mode, dt, reduce.matches, others);
+  }
+  function move() {
+    if (mode !== "run" || c.done || c.jump || c.stumble >= 0.6) return;
+    if (network) void network.move();
+    else leap(c);
   }
   panel.setAttribute("aria-live", "off");
   panel.addEventListener(
@@ -202,19 +412,67 @@ export function openDash(panel: HTMLElement, exit: () => void) {
       );
       switch (target?.dataset.dash) {
         case "home":
+          if (
+            network &&
+            !window.confirm(
+              network.snapshot()?.host
+                ? "Close this room for everyone?"
+                : "Leave the race?",
+            )
+          )
+            return;
+          disconnect();
           leave();
           break;
+        case "online":
+          if (loaded) onlineMenu();
+          break;
+        case "create":
+          void enter(true);
+          break;
+        case "join":
+          void enter(false);
+          break;
+        case "ready":
+          void request("ready");
+          break;
+        case "launch":
+          void request("start");
+          break;
+        case "rematch":
+          void request("again");
+          break;
+        case "copy": {
+          const link =
+            location.origin +
+            location.pathname +
+            "#join=" +
+            network!.snapshot()!.code;
+          if (!navigator.clipboard) {
+            message("Read the code aloud instead.");
+            break;
+          }
+          void navigator.clipboard.writeText(link).then(
+            () => message("Invite link copied."),
+            () => message("Read the code aloud instead."),
+          );
+          break;
+        }
         case "prev":
         case "next":
           selected = (selected + (target.dataset.dash === "next" ? 1 : 2)) % 3;
           ready();
+          find('[data-dash="' + target.dataset.dash + '"]').focus({
+            preventScroll: true,
+          });
           break;
         case "level":
           c.expert = !c.expert;
           ready();
+          find('[data-dash="level"]').focus({ preventScroll: true });
           break;
         case "again":
-          c = newClimb(c.expert);
+          c = newClimb(c.expert, selected);
           run();
           break;
         case "start":
@@ -225,10 +483,11 @@ export function openDash(panel: HTMLElement, exit: () => void) {
           stop();
           break;
         case "reset":
+          disconnect();
           ready();
           break;
         default:
-          if (mode === "run") leap(c);
+          move();
       }
     },
     options,
@@ -236,18 +495,24 @@ export function openDash(panel: HTMLElement, exit: () => void) {
   document.addEventListener(
     "keydown",
     (e) => {
-      if (e.repeat && e.code === "Space" && mode === "run") e.preventDefault();
-      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
-      if (e.key === "Escape" || e.code === "KeyP") {
+      if (e.target instanceof HTMLInputElement) {
+        if (e.key === "Enter") void enter(false);
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (mode === "run" && ["Space", "ArrowUp"].includes(e.code)) {
+        e.preventDefault();
+        if (!e.repeat) move();
+      } else if (!e.repeat && (e.key === "Escape" || e.code === "KeyP")) {
+        if (network) return;
         if (mode === "run") stop();
         else if (mode === "paused") run();
-        else if (e.key === "Escape") leave();
-      } else if (
-        mode === "run" &&
-        (e.code === "Space" || e.key === "ArrowUp")
-      ) {
-        e.preventDefault();
-        leap(c);
+        else if (e.key === "Escape") {
+          if (menu) {
+            disconnect();
+            ready();
+          } else leave();
+        }
       }
     },
     options,

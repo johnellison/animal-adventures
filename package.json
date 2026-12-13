@@ -16,6 +16,7 @@
   "dependencies": {
     "@fontsource/fredoka": "5.3.1",
     "@fontsource/nunito": "5.3.1",
+    "@vercel/blob": "2.9.0",
     "lucide": "1.91.0",
     "three": "0.187.0"
   },
@@ -32,6 +33,9 @@
     "world-atlas": "2.0.2"
   },
   "overrides": {
-    "@astrojs/language-server": "2.16.6"
+    "@astrojs/language-server": "2.16.6",
+    "@vercel/cli-config": {
+      "zod": "4.6.6"
+    }
   }
 }

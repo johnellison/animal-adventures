@@ -738,3 +738,4 @@ stage.init((i) => {
   }
 }, stopSpin);
 home();
+if (/^#join=[A-Z2-9]{8}$/i.test(location.hash)) act("dash");

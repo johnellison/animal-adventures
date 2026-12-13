@@ -1,0 +1,7 @@
+{
+  "framework": null,
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "regions": ["lhr1"],
+  "crons": [{ "path": "/api/room", "schedule": "17 4 * * *" }]
+}

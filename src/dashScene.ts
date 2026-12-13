@@ -119,11 +119,16 @@ export function dashScene() {
   }
   let player: Awaited<ReturnType<typeof dinosaur>> | undefined;
   let rival: typeof player;
+  const lineup = new Map<number, Awaited<ReturnType<typeof dinosaur>>>();
+  async function prepare() {
+    await Promise.all([0, 1, 2].map(async (i) => lineup.set(i, await get(i))));
+  }
   let choice = 0;
   async function choose(index: number) {
     const id = ++choice;
     const [a, b] = await Promise.all([get(index), get(3)]);
     if (id !== choice) return;
+    for (const racer of lineup.values()) racer.base.visible = false;
     if (player) player.base.visible = false;
     player = a;
     rival = b;
@@ -143,6 +148,7 @@ export function dashScene() {
     mode: "ready" | "run" | "paused" | "end",
     dt: number,
     reduce: boolean,
+    competitors?: Climb[],
   ) {
     if (!player || !rival) return;
     const aspect =
@@ -175,7 +181,20 @@ export function dashScene() {
           : 0,
       dt,
     );
-    rival.base.visible = !intro;
+    rival.base.visible = !intro && !competitors;
+    for (const d of lineup.values()) if (d !== player) d.base.visible = false;
+    if (competitors)
+      for (const [i, other] of competitors.entries()) {
+        const remote = lineup.get(other.dino)!;
+        remote.base.visible = !intro;
+        remote.update(
+          other.distance,
+          competitors.length === 1 ? -1.55 : -0.25 - i * 1.94,
+          other.jump / airtime,
+          running && !other.done ? (other.stumble ? 0.35 : 1) : 0,
+          dt,
+        );
+      }
     rival.update(c.rival, -1.55, 0, running && c.rival < finish ? 0.93 : 0, dt);
     for (const [i, { star, branch, x: at, y, z: lane }] of hurdles.entries()) {
       const missed = c.missed.has(i);
@@ -218,5 +237,5 @@ export function dashScene() {
     sun.quaternion.copy(camera.quaternion);
     renderer.render(scene, camera);
   }
-  return { choose, render };
+  return { choose, render, prepare };
 }

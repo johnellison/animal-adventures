@@ -10,6 +10,12 @@ Choose Dino Dash in the expedition room. Pick a T. rex, Velociraptor or Tricerat
 
 Tap the trail, use Jump, or press Space or ↑ when a star gets close. Clear a log for a star and a speed boost. A missed jump only slows you down. Pause using the pause button, P or Escape. Switching tabs pauses the race too. Your fastest time stays on this device. The 3D race needs WebGL. You can return to the globe at any time without changing your expedition or fox race.
 
+### Play together online
+
+For two or three racers, open **Dino Dash → Play together → Create room**. Share the eight-character code or use **Copy invite link** privately on the call. Each guest uses a separate browser or device and taps **Join**. Everyone taps **I’m ready**, then the host selects **Start together**. Each player gets a different dinosaur and sees their own in the front lane. All dinosaurs run and jump equally. The race keeps going when you switch tabs. The host can start a rematch from the results.
+
+No names or accounts are needed. Anyone with the code can take a free seat, so keep it private. If you refresh, use **Play together → Join** in the same tab to reclaim your seat when session storage is available. Rooms expire after 90 minutes. The host can close a room earlier.
+
 ## Race the Fox
 
 Play as one team. Pick a picture and lock in each guess. Collect five stars before the fox collects three paw prints for misses. Each shuffled race has up to seven different animals. Expert mode allows two clues and no peek. The race and regular expedition save separately on this device. Review answers on the result screen, then race again.
@@ -39,7 +45,7 @@ There is no microphone, account, advertising or in-game telemetry. Discoveries a
 
 ## Run locally
 
-Use Node 22.12 or later in the 22.x line, npm and Python 3. All assets are local. No API keys are needed.
+Use Node 22.12 or later in the 22.x line, npm and Python 3. All assets are local. No API keys are needed for solo play.
 
 ```sh
 npm ci
@@ -49,7 +55,9 @@ python3 -m http.server 4313 --bind 127.0.0.1 --directory dist
 
 Open [localhost](http://127.0.0.1:4313). To work on the game with hot reload, run `npm run dev` on loopback. To check the built game, install the test browsers with `npx playwright install chromium webkit` and run `npm test`.
 
-Only publish the contents of `dist/` as static files. Astro 6.3.8 is pinned as a development tool. Its build toolchain has known advisories. Keep the development server private and build only trusted content. Do not enable server rendering, remote image processing or public uploads without reassessing the dependencies.
+Serving only `dist/` supports solo play. For online racing, deploy the repository root to Vercel with a dedicated private Blob store connected via `BLOB_READ_WRITE_TOKEN` and set a random `CRON_SECRET` in production. The room API stores hashed seat identifiers, dinosaur choices, readiness and race timing including jumps. A daily job removes expired data. Never put these secrets in client code.
+
+Astro 6.3.8 is pinned as a development tool. Its build toolchain has known advisories. Keep the development server private and build only trusted content. Do not enable server rendering, remote image processing or public uploads without reassessing the dependencies.
 
 ## Build an encounter
 
