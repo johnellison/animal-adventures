@@ -69,6 +69,9 @@ test("private rooms handle concurrent joins, race inputs, replay and closure", a
   const runners = standings(race.players, timeout, race.course);
   expect(runners[0].distance).toBeGreaterThan(runners[1].distance);
   expect(runners.every((r) => r.blocked)).toBe(true);
+  await send("jump", host, start + 10050, 10000);
+  const reordered = await send("jump", host, start + 10100, 8700);
+  expect(reordered.players[0].jumps).toEqual([2000, 8700, 10000]);
   await expect(send("again", host, start + 5000)).rejects.toThrow(/Wait/);
   await send("leave", third);
   const again = await send("again", host, start + 56000);

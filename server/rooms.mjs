@@ -139,7 +139,8 @@ export async function update(store, request, now = Date.now()) {
       const elapsed = now - room.start;
       const times = me.jumps;
       const interval = room.course === undefined ? 1300 : 160;
-      const prev = times.at(-1) ?? -interval;
+      // A write can lose a storage race to a later input from the same
+      // player. Keep both events in game-clock order when retrying.
       // Only accept fresh inputs. Scores and finish times are computed from
       // these events, never sent by players. Repeated submissions are harmless.
       if (
@@ -148,9 +149,10 @@ export async function update(store, request, now = Date.now()) {
         at <= 53000 &&
         at >= elapsed - (room.course === undefined ? 3000 : 2000) &&
         at <= elapsed + 500 &&
-        at - prev >= interval
+        times.every((other) => Math.abs(at - other) >= interval)
       ) {
         times.push(at);
+        times.sort((a, b) => a - b);
         changed = true;
       }
     } else if (op === "again" && room.start && round === room.round) {
