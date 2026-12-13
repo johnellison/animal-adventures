@@ -12,7 +12,13 @@ Play as one team. Pick a picture and lock in each guess. Collect five stars befo
 
 Share the game tab with sound. Pick **Start expedition**. Let one explorer choose a clue and the other make the first guess, then swap jobs. You decide when the animal appears. Try **Tiny peek** if you get stuck. Open the illustrated close-up or ask the question on the last fact button. **Next animal** moves straight to the next mystery. The journal collects discoveries regardless of your guesses.
 
-Drag to turn the globe, hover over a pin to read the place name, and click it to visit. Choose a region in **Destinations** or use **Spin the globe** for a surprise. Try **Venom & poison** to compare defences, **Wild sounds** for seven listening challenges **Bali** to travel around the island or **England** to discover six local species. Tap to skip the dive from the globe. With reduced motion or without WebGL the surprise opens immediately. Select **Listen** on supported stops to play a field recording. In Cockscomb Basin choose **Forest sounds** for a quiet loop of [Belize – Jungle at Night](https://freesound.org/people/RTB45/sounds/325320/) by RTB45, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The excerpt was recorded in Cayo, Belize, trimmed and faded. It continues across clues and stops when you leave the encounter. The buttons are silent and mute also silences the discovery chord.
+Drag to turn the globe, hover over a pin to read the place name, and click it to visit. Choose a region in **Destinations** or use **Spin the globe** for a surprise. Try **Venom & poison** to compare defences, **Wild sounds** for 29 listening challenges, **Bali** to travel around the island or **England** to discover six local species. Tap to skip the dive from the globe. With reduced motion or without WebGL the surprise opens immediately.
+
+## Listening together
+
+Tap the wave icon on any of the 107 stops to play one of 34 quiet habitat recordings. The ear icon plays a short animal recording where available. These sounds are optional and play one at a time. Open **How to play** after a reveal to see what you heard. Some habitats use recordings from similar environments elsewhere. Prehistoric stops use modern natural sounds. See the [listening guide](public/audio/field-guide.md) for all stops, sources and individual licences.
+
+In Cockscomb Basin choose **Forest sounds** for a quiet loop of [Belize – Jungle at Night](https://freesound.org/people/RTB45/sounds/325320/) by RTB45, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The excerpt was recorded in Cayo, Belize, trimmed and faded. It continues across clues and stops when you leave the encounter. The buttons are silent and mute also silences the discovery chord.
 
 | Key         | Action                               |
 | ----------- | ------------------------------------ |

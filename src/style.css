@@ -1287,15 +1287,6 @@ dialog > .teal {
     padding: 0 12px;
     font-size: 15px;
   }
-  .open .orbit .clip {
-    font-size: 0;
-    width: 42px;
-    padding: 0;
-  }
-  .open .orbit .clip svg {
-    width: 20px;
-    height: 20px;
-  }
 }
 @media (orientation: portrait) and (max-height: 665px) {
   .selection {
@@ -1307,8 +1298,14 @@ dialog > .teal {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.open .orbit .clip {
+.orbit .clip,
+.orbit [data-do="move"] {
   border-radius: 36px;
+}
+.orbit .clip svg,
+.orbit [data-do="move"] svg {
+  width: 21px;
+  height: 21px;
 }
 .pin-tip {
   position: absolute;
@@ -1443,4 +1440,35 @@ dialog > .teal {
 }
 #still.map:after {
   border-radius: 12%;
+}
+/* Leave room for both recording controls beside the movement tools. */
+@media (max-width: 1250px) {
+  .open .orbit .clip,
+  .orbit [data-do="move"] {
+    font-size: 0;
+    width: 42px;
+    padding: 0;
+    gap: 0;
+  }
+}
+@media (max-width: 960px), (max-height: 540px) {
+  .orbit .clip {
+    font-size: 0;
+    width: 40px;
+    padding: 0;
+    gap: 0;
+  }
+  .orbit {
+    gap: 5px;
+  }
+  .orbit [data-do="peek"] {
+    width: auto;
+    padding: 0 10px;
+  }
+}
+@media (min-width: 1251px) {
+  .open .orbit .clip {
+    padding-inline: 0.7em;
+    font-size: clamp(16px, 1.25vw, 22px);
+  }
 }

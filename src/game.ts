@@ -1,3 +1,4 @@
+import { calls, environment } from "./recordings";
 import {
   BookOpen,
   Volume2,
@@ -16,6 +17,7 @@ import {
   Rotate3d,
   Binoculars,
   Ear,
+  Waves,
   Lightbulb,
   PawPrint,
   ArrowRight,
@@ -65,6 +67,7 @@ const icons = {
   Rotate3d,
   Binoculars,
   Ear,
+  Waves,
   Lightbulb,
   PawPrint,
   ArrowRight,
@@ -101,8 +104,8 @@ let index = -1,
   guessed = -1,
   choices: number[] = [],
   peek = false,
-  playing = false,
-  unavailable = false,
+  playing: "habitat" | "listen" | undefined,
+  unavailable: "habitat" | "listen" | undefined,
   spinning = false;
 let mode: "home" | "mystery" | "reveal" | "complete" = "home";
 const size = animals.length;
@@ -260,8 +263,8 @@ function spin(velocity: number) {
 }
 function stopAudio() {
   audio.stop();
-  playing = false;
-  unavailable = false;
+  playing = undefined;
+  unavailable = undefined;
 }
 function freshFirst(ids: number[]) {
   return [
@@ -403,22 +406,36 @@ function magnifier(i: number) {
 }
 function recordingButton() {
   const id = animals[index].id;
-  if (!audio.available(id)) return "";
   if (!audio.sound) return '<small class="recNote">Sound off</small>';
-  if (unavailable)
-    return '<small class="recNote">Recording unavailable</small>';
-  return button(
-    "listen",
-    playing
-      ? "Stop"
-      : audio.isHabitat(id)
-        ? "Forest sounds"
-        : id === "snake"
-          ? "Hear a relative"
-          : "Listen",
-    playing ? "VolumeX" : "Ear",
-    "glass clip",
+  const call = calls[id];
+  const control = (kind: "listen" | "habitat", label: string, symbol: Icon) =>
+    button(
+      kind,
+      playing === kind ? "Stop" : unavailable === kind ? "Retry" : label,
+      playing === kind ? "VolumeX" : symbol,
+      "glass clip",
+    );
+  return (
+    control("habitat", environment(id).label, "Waves") +
+    (call
+      ? control(
+          "listen",
+          id === "snake"
+            ? "Hear a relative"
+            : call.example
+              ? "Hear example"
+              : "Listen",
+          "Ear",
+        )
+      : "")
   );
+}
+function recordingNotes() {
+  if (mode !== "reveal" && mode !== "mystery") return "";
+  const id = animals[index].id;
+  const call = calls[id];
+  return `<p><strong>Habitat recording</strong> · ${environment(id).note}. ${regions[1].ids.includes(index) ? "We use sounds from today to imagine the past." : "The recording place may differ from the map pin."}</p>
+  ${mode === "reveal" && call ? `<p><strong>Animal recording</strong> · ${call.note}.</p>` : ""}`;
 }
 function render() {
   const a = animals[index];
@@ -485,7 +502,7 @@ function reveal() {
     }
     race.answers.push(guessed);
   }
-  if (!audio.isHabitat(animals[index].id)) stopAudio();
+  if (playing === "listen") stopAudio();
   mode = "reveal";
   found.add(index);
   save();
@@ -515,7 +532,7 @@ function act(value: string) {
   if (
     action !== "listen" &&
     playing &&
-    (!audio.isHabitat(animals[index].id) || action === "sound")
+    (playing === "listen" || action === "sound")
   ) {
     stopAudio();
     render();
@@ -545,11 +562,11 @@ function act(value: string) {
     case "help":
       pop(
         "How to play",
-        `<p>Race the Fox as a team. Lock in five correct picks before three misses. Return home to pause a race.</p><p>Start with Clue 1. Let everyone take a guess before trying Clue 2 or Clue 3. Try Tiny peek for a close-up or Guess for three pictures.</p>
+        `${recordingNotes()}<p>Race the Fox as a team. Lock in five correct picks before three misses. Return home to pause a race.</p><p>Start with Clue 1. Let everyone take a guess before trying Clue 2 or Clue 3. Try Tiny peek for a close-up or Guess for three pictures.</p>
  <p>Choose Reveal to meet the animal. Tap the numbered facts and ? for a question. Next animal stays on the trail.</p>
  <p>Drag to turn the globe. Hover over a pin to see the place, then click to visit. Choose Spin the globe for a surprise. Tap Stop spin to cancel. Tap during a flight to skip the journey. At Destinations, choose a region to explore first.</p>
  <p>Keys · 1, 2, 3 for clues, G to guess, R to reveal, N for next. Use the arrows to rotate.</p>
- <p class="note">Listen plays real recordings on selected stops. Forest sounds plays a quiet night recording from Cayo, Belize. Tap Stop or move to the next animal to end it. The rattlesnake clip is a family example. The bald eagle recording also features coots. The whale calls were recorded in Alaska. Mute silences all sounds. Progress stays on this device.</p>
+ <p class="note">Tap the waves for quiet habitat sounds. Tap the ear to hear an animal once where available. Some are examples from the same animal group. Open Help after the reveal to learn what you heard. Stop, mute or leave the encounter to end the recording. Mute silences all sounds. Progress stays on this device.</p>
  ${button("close", "Got it", "Check", "teal")}`,
       );
       break;
@@ -604,18 +621,24 @@ function act(value: string) {
       peek = !peek;
       render();
       break;
-    case "listen":
-      if (playing) stopAudio();
+    case "habitat":
+    case "listen": {
+      const id = animals[index].id;
+      const clip = action === "habitat" ? environment(id) : calls[id];
+      if (!clip || !audio.sound) break;
+      if (playing === action) stopAudio();
       else {
-        playing = true;
-        void audio.recording(animals[index].id, (failed) => {
-          playing = false;
-          unavailable = failed;
+        playing = action;
+        unavailable = undefined;
+        void audio.recording(clip.src, action === "habitat", (failed) => {
+          playing = undefined;
+          unavailable = failed ? action : undefined;
           render();
         });
       }
       render();
       break;
+    }
     case "guess":
       pop(
         "Who do you think it is?",

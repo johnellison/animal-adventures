@@ -1,3 +1,4 @@
+import { calls } from "./recordings";
 import { extra } from "./deck";
 export interface AnimalEncounter {
   id: string;
@@ -188,7 +189,11 @@ export const regions = [
     image: 2,
     ids: [73, 78, 66, 45, 65, 79, 2, 3, 61, 67, 74, 80, 81, 96, 25, 41, 86, 35],
   },
-  { name: "Wild sounds", image: 0, ids: [0, 2, 20, 10, 19, 5, 8] },
+  {
+    name: "Wild sounds",
+    image: 0,
+    ids: animals.flatMap((a, i) => (calls[a.id] ? [i] : [])),
+  },
   { name: "England", image: 0, ids: [101, 102, 103, 104, 105, 106] },
 ];
 export function shuffle(ids: number[]) {

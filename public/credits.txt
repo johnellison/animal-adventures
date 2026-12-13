@@ -25,6 +25,10 @@ https://github.com/trebeljahr/quaternius-showcase/tree/e47a86cdc6a7c57ea8c8e5156
 https://github.com/trebeljahr/quaternius-showcase/blob/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/LICENSES.md
 Materials, markings and staging are adapted in the game.
 
+All habitat and animal sounds are third-party recordings.
+For the full list of sources, edits and individual licences see
+/audio/field-guide.md
+
 Forest sounds in the Belize encounter
 “Belize - Jungle at Night” by RTB45, recorded in Cayo, Belize, 2015
 https://freesound.org/people/RTB45/sounds/325320/

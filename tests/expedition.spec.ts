@@ -1,3 +1,4 @@
+import { calls, environment, habitatByAnimal } from "../src/recordings";
 import { test, expect, type Page } from "@playwright/test";
 import { animals, regions, allIds, itinerary, shuffle } from "../src/animals";
 import { existsSync } from "node:fs";
@@ -38,6 +39,22 @@ const click = async (p: Page, id: string) => {
     .click({ timeout: id === "start" ? 15000 : 6500 });
 };
 const label = (p: Page) => p.locator("#play h2");
+test("every stop has habitat audio and Wild sounds only features recorded animals", () => {
+  expect(Object.keys(habitatByAnimal).sort()).toEqual(
+    animals.map((a) => a.id).sort(),
+  );
+  const playable = regions.find((r) => r.name === "Wild sounds")!.ids;
+  expect(playable.length).toBeGreaterThanOrEqual(29);
+  for (const [idx, a] of animals.entries()) {
+    const bg = environment(a.id);
+    expect(bg.note).toBeTruthy();
+    expect(existsSync("public" + bg.src)).toBe(true);
+    const call = calls[a.id];
+    expect(playable.includes(idx)).toBe(!!call);
+    if (call) expect(existsSync("public" + call.src)).toBe(true);
+    if (regions[1].ids.includes(idx)) expect(call).toBeUndefined();
+  }
+});
 test("route data is complete", () => {
   expect(new Set(animals.map((a) => a.id)).size).toBe(animals.length);
   expect(animals.length).toBeGreaterThanOrEqual(101);
@@ -378,18 +395,30 @@ test("Belize ambience is optional, continuous across clues and stops on departur
       return a ? [a.paused, a.loop] : null;
     });
   expect(await state()).toBeNull();
+  await p.setViewportSize({ width: 375, height: 667 });
+  for (const control of ["listen", "habitat"]) {
+    const icon = p.locator('[data-do="' + control + '"] svg');
+    await expect(icon).toBeVisible();
+    expect((await icon.boundingBox())!.width).toBeGreaterThanOrEqual(16);
+  }
   await p.getByRole("button", { name: "Forest sounds" }).click();
+  await expect.poll(state).toEqual([false, true]);
+  const jaguar = p.waitForRequest((r) => r.url().endsWith("/audio/jaguar.mp3"));
+  await click(p, "listen");
+  await jaguar;
+  expect(await state()).toEqual([true, true]);
+  await click(p, "habitat");
   await expect.poll(state).toEqual([false, true]);
   await click(p, "clue:1");
   await click(p, "reveal");
   expect(await state()).toEqual([false, true]);
-  await click(p, "listen");
+  await click(p, "habitat");
   expect(await state()).toEqual([true, true]);
-  await click(p, "listen");
+  await click(p, "habitat");
   await click(p, "sound");
   expect(await state()).toEqual([true, true]);
   await click(p, "sound");
-  await click(p, "listen");
+  await click(p, "habitat");
   await expect.poll(state).toEqual([false, true]);
   await click(p, "next");
   expect(await state()).toEqual([true, true]);
