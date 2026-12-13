@@ -78,7 +78,8 @@ export function buildGlobe(onLoad: () => void) {
       ((90 + lon) * Math.PI) / 180,
     );
   const pins: T.Mesh[] = [];
-  const route = [...animals.slice(0, 4).map((a) => a.coords), [-8.6, 115.2]];
+  const stops = [0, 1, 2, 3, 37, 41, 47, 54, 32, 11, 23, 19, 58, 49];
+  const route = stops.map((id) => animals[id].coords);
   route.forEach((coords, i) => {
     let marker = new T.Group();
     const normal = vec(coords);
@@ -92,7 +93,7 @@ export function buildGlobe(onLoad: () => void) {
       }),
     );
     pin.position.y = 0.088;
-    pin.userData.stop = i;
+    pin.userData.stop = stops[i];
     marker.add(pin);
     pins.push(pin);
     cylinder(0.009, 0.012, 0.085, 0.045, bright, marker);
@@ -173,5 +174,15 @@ export function buildGlobe(onLoad: () => void) {
     }
     spin.add(cloud);
   }
-  return { room, spin, earth, pins };
+  const destination = new T.Mesh(
+    new T.SphereGeometry(0.067, 16, 12),
+    new T.MeshBasicMaterial({ color: 0xffdf4e }),
+  );
+  destination.visible = false;
+  spin.add(destination);
+  function mark(index: number) {
+    destination.visible = index >= 0;
+    if (index >= 0) destination.position.copy(vec(animals[index].coords, 1.09));
+  }
+  return { room, spin, earth, pins, mark };
 }

@@ -2,22 +2,24 @@
 
 [Play the game](https://wild-atlas-game.vercel.app)
 
-Five mystery animals, one expedition through the Americas. Spin the globe, follow clues and collect discoveries in your field journal. Designed for children aged five to eight playing with a grown-up. A full expedition takes about 10–15 minutes.
+Solve 65 wildlife mysteries. Start in the Americas, meet dinosaurs and explore habitats from the Arctic to the reefs of Indonesia. Each animal has three clues, an illustrated reveal, three facts and a question. Fifteen also have interactive 3D models. Play at your own pace, for one stop or the entire expedition.
 
 ## Play on a call
 
-Share the game tab with sound. Pick **Start expedition**. Let one explorer choose a clue and the other make the first guess, then swap jobs. You decide when the animal appears. Try turning the animal, opening the illustrated close-up and asking the question on the last fact button.
+Share the game tab with sound. Pick **Start expedition**. Let one explorer choose a clue and the other make the first guess, then swap jobs. You decide when the animal appears. Try **Tiny peek** if you get stuck. Open the illustrated close-up or ask the question on the last fact button. **Next animal** moves straight to the next mystery. The journal collects discoveries regardless of your guesses.
 
-| Key | Action |
-| --- | --- |
-| 1, 2, 3 | Look, listen, discover |
-| G | Picture choices |
-| R | Reveal |
-| Left, right | Rotate globe or animal |
-| N | Advance after a reveal |
-| Escape | Close a dialog or return to the room |
+Choose a region in **Destinations** or flick the globe to start with a surprise. With reduced motion or without WebGL the surprise opens immediately. Select **Listen** on supported stops to play a field recording. The buttons are silent and mute also silences the discovery chord.
 
-There is no microphone, account, advertising or in-game telemetry. Discoveries and the current stop are stored in this browser when available. The hosting service may keep normal web request logs. Sound effects are imaginative reconstructions. The animals and scenery are stylised illustrations and 3D models. Colorado and Bali are previews.
+| Key         | Action                               |
+| ----------- | ------------------------------------ |
+| 1, 2, 3     | Select a clue, hardest first         |
+| G           | Picture choices                      |
+| R           | Reveal                               |
+| Left, right | Rotate globe or animal               |
+| N           | Advance after a reveal               |
+| Escape      | Close a dialog or return to the room |
+
+There is no microphone, account, advertising or in-game telemetry. Discoveries and the current stop are stored in this browser when available. The hosting service may keep normal web request logs. The rattlesnake sound illustrates the group. Its species is unconfirmed. The bald eagle recording includes coots. The artwork and models are stylised, and the colours of extinct animals are imaginative.
 
 ## Run locally
 
@@ -35,7 +37,7 @@ Only publish the contents of `dist/` as static files. Astro 6.3.8 is pinned as a
 
 ## Build an encounter
 
-The route, source links and copy live in [animals.ts](src/animals.ts). The order also indexes the habitat and portrait sheets, biome scenery, sound cues and camera angles. A new stop needs a matching entry in those resources, answer choices and route navigation. The stage loads local glTF models and falls back to illustrated portraits when 3D is unavailable.
+The route, source links and copy live in [animals.ts](src/animals.ts) and [deck.ts](src/deck.ts). The order also indexes the habitat and portrait sheets, biome scenery, sound cues and camera angles. A new stop needs a matching entry in those resources, answer choices and route navigation. The stage loads local glTF models and falls back to illustrated portraits when 3D is unavailable.
 
 The globe uses a pre-rendered map texture so that young players on slower devices can start quickly. After installing the test browsers, run `npm run map` to regenerate it from the world-atlas data.
 

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { animals } from "../src/animals";
+import { animals, regions, allIds, itinerary, shuffle } from "../src/animals";
 import { existsSync } from "node:fs";
 
 const click = async (p: Page, id: string) => {
@@ -11,13 +11,23 @@ const click = async (p: Page, id: string) => {
 };
 const label = (p: Page) => p.locator("#play h2");
 test("route data is complete", () => {
-  expect(new Set(animals.map((a) => a.id)).size).toBe(5);
+  expect(new Set(animals.map((a) => a.id)).size).toBe(animals.length);
+  expect(animals.length).toBeGreaterThanOrEqual(65);
+  expect(itinerary().sort((a, b) => a - b)).toEqual(allIds);
+  expect(shuffle(allIds).sort((a, b) => a - b)).toEqual(allIds);
+  for (const r of regions) {
+    expect(new Set(r.ids).size).toBe(r.ids.length);
+    for (const id of r.ids) expect(animals[id]).toBeDefined();
+  }
+  for (let i = 5; i < animals.length; i += 6)
+    expect(existsSync("public/deck" + (i - 5) / 6 + ".webp")).toBe(true);
+
   for (const a of animals) {
     expect(a.source).toMatch(/^https:\/\//);
     expect(a.clues).toHaveLength(3);
     expect(a.facts).toHaveLength(3);
     expect(a.clues.join(" ").toLowerCase()).not.toContain(a.name.toLowerCase());
-    if (a.id !== "snake")
+    if (a.model && a.id !== "snake")
       expect(existsSync("public/models/" + a.model + ".glb")).toBe(true);
   }
 });
@@ -27,21 +37,29 @@ test("full trip, illustrated guesses, movement, prompts and collection", async (
 }) => {
   const errors: string[] = [];
   p.on("pageerror", (e) => errors.push(e.message));
+  const route = [0, 1, 2, 3, 4, ...allIds.slice(5)];
+  await p.addInitScript((route) => {
+    if (!localStorage.getItem("wild-atlas-2"))
+      localStorage.setItem(
+        "wild-atlas-2",
+        JSON.stringify({ route, position: 0 }),
+      );
+  }, route);
   await p.goto("/");
   await click(p, "start");
   for (let i = 0; i < 5; i++) {
-    if (i === 4) {
-      await expect(label(p)).toContainText("moving");
-      await click(p, "fossil");
-    }
     const a = animals[i];
     await expect(label(p)).toHaveText(a.question);
     for (const k of [1, 2, 0]) {
       await click(p, "clue:" + k);
       await expect(p.locator(".hint")).toHaveText(a.clues[k]);
     }
-    if (browserName === "chromium")
-      await expect(p.locator("#world")).toBeVisible();
+    await expect(p.locator("#world")).toBeHidden();
+    await expect(p.locator("#still")).toHaveText("?");
+    await click(p, "peek");
+    await expect(p.locator(".lens")).toBeVisible();
+    await click(p, "peek");
+    await expect(p.locator(".lens")).toHaveCount(0);
     await click(p, "guess");
     await expect(p.locator("dialog .stamp")).toHaveCount(3);
     await click(p, "pick:" + i);
@@ -49,6 +67,8 @@ test("full trip, illustrated guesses, movement, prompts and collection", async (
     await click(p, "reveal");
     await expect(label(p)).toHaveText(a.name);
     await expect(p.locator(".counter")).toHaveText("You got it!");
+    if (browserName === "chromium")
+      await expect(p.locator("#world")).toBeVisible();
     if (await p.locator("#world").isVisible()) {
       await click(p, "left");
       await click(p, "move");
@@ -61,9 +81,7 @@ test("full trip, illustrated guesses, movement, prompts and collection", async (
     await expect(p.locator(".fact")).toHaveText(a.ask);
     await click(p, "next");
   }
-  await expect(label(p)).toHaveText("Expedition complete!");
-  await click(p, "restart");
-  await expect(label(p)).toHaveText(animals[0].question);
+  await expect(p.locator(".hint")).toHaveText(animals[5].clues[0]);
   await p.reload();
   await click(p, "journal");
   await expect(p.locator("button.stamp")).toHaveCount(5);
@@ -79,28 +97,104 @@ test("phone, previews, wrong guess and keyboard host controls", async ({
   await click(p, "help");
   await click(p, "close");
   await click(p, "map");
-  for (const i of [4, 5]) {
-    await click(p, "preview:" + i);
-    await expect(p.locator(".preview")).toBeVisible();
-    await click(p, "map");
+  for (const i of [8, 9, 1, 7]) {
+    await click(p, "go:" + i);
+    await expect(p.locator(".location")).toHaveText(
+      animals[regions[i].ids[0]].place,
+    );
+    if (i !== 7) {
+      await click(p, "home");
+      await click(p, "map");
+    }
   }
-  await click(p, "go:1");
   await expect(p.locator(".location")).toContainText("California");
   await p.keyboard.press("g");
-  await click(p, "pick:5");
-  await expect(label(p)).toHaveText(animals[1].question);
+  await p.locator('dialog .stamp:not([data-do="pick:17"])').first().click();
+  await expect(label(p)).toHaveText(animals[17].question);
   await p.keyboard.press("r");
-  await expect(label(p)).toHaveText(animals[1].name);
+  await expect(label(p)).toHaveText(animals[17].name);
   await p.keyboard.press("n");
-  await expect(p.locator(".brand")).toBeVisible();
-  await click(p, "start");
-  await p.keyboard.press("1");
+  await expect(p.locator(".hint")).toHaveText(animals[18].clues[0]);
+  await p.keyboard.press("2");
+  await expect(p.locator(".hint")).toHaveText(animals[18].clues[1]);
   await p.keyboard.press("r");
   await p.keyboard.press("n");
   await p.reload();
   await click(p, "start");
   await expect(label(p)).toHaveText(animals[1].question);
   await click(p, "sound");
+  await expect(p.getByLabel("Turn on sound")).toBeVisible();
+});
+test("the entire world tour is playable in sequence with no repeated answers", async ({
+  page: p,
+}) => {
+  await p.goto("/");
+  await click(p, "sound");
+  await click(p, "start");
+  const seen = await p.evaluate((n) => {
+    const press = (key: string) =>
+      document.dispatchEvent(new KeyboardEvent("keydown", { key }));
+    const entries = [];
+    for (let i = 0; i < n; i++) {
+      const first = document.querySelector(".hint")?.textContent;
+      const masked = document.querySelector("#still.unknown")?.textContent;
+      press("r");
+      const name = document.querySelector("#play h2")?.textContent;
+      entries.push({ first, masked, name });
+      press("n");
+    }
+    return entries;
+  }, animals.length);
+  expect(seen).toEqual(
+    itinerary().map((i) => ({
+      first: animals[i].clues[0],
+      masked: "?",
+      name: animals[i].name,
+    })),
+  );
+  await expect(label(p)).toHaveText("Expedition complete!");
+  await click(p, "shuffle");
+  await expect(p.locator(".hint")).toBeVisible();
+  await p.reload();
+  await click(p, "journal");
+  await expect(p.locator(".stamp")).toHaveCount(animals.length);
+});
+test("flick globe and select another surprise", async ({ page: p }) => {
+  await p.goto("/");
+  await expect(p.locator(".brand")).toBeVisible();
+  const box = (await p.locator("#stage").boundingBox())!;
+  const y = box.y + box.height / 2;
+  await p.mouse.move(box.x + box.width * 0.4, y);
+  await p.mouse.down();
+  await p.mouse.move(box.x + box.width * 0.7, y, { steps: 4 });
+  await p.mouse.up();
+  await expect(p.locator(".hint")).toBeVisible({ timeout: 9000 });
+  const first = await p.locator(".hint").textContent();
+  await click(p, "reveal");
+  await click(p, "home");
+  await click(p, "random");
+  await expect(p.locator(".hint")).toBeVisible({ timeout: 9000 });
+  expect(await p.locator(".hint").textContent()).not.toBe(first);
+});
+test("recordings only play on request and stop on mute", async ({
+  page: p,
+}) => {
+  const files: string[] = [];
+  p.on("request", (r) => {
+    if (r.url().includes("/audio/")) files.push(r.url());
+  });
+  await p.goto("/");
+  await click(p, "map");
+  await click(p, "go:8");
+  await click(p, "clue:2");
+  expect(files).toEqual([]);
+  await click(p, "listen");
+  await expect
+    .poll(() => files.some((f) => f.endsWith("elk.mp3")))
+    .toBeTruthy();
+  await click(p, "sound");
+  await expect(p.locator(".recNote")).toHaveText("Sound off");
+  await p.reload();
   await expect(p.getByLabel("Turn on sound")).toBeVisible();
 });
 test("no WebGL, blocked storage and muted audio still allow play", async ({
@@ -128,14 +222,15 @@ test("no WebGL, blocked storage and muted audio still allow play", async ({
   await click(p, "reveal");
   await expect(p.locator(".portrait")).toBeVisible();
   await click(p, "next");
-  await expect(label(p)).toHaveText(animals[1].question);
+  await expect(p.locator(".hint")).toHaveText(animals[5].clues[0]);
 });
 test("unavailable models can be revealed", async ({ page: p }) => {
   await p.route("**/*.glb", (r) => r.abort());
   await p.goto("/");
-  await click(p, "start");
+  await click(p, "map");
+  await click(p, "go:1");
   await click(p, "reveal");
   await expect(p.locator(".portrait")).toBeVisible();
   await click(p, "next");
-  await expect(label(p)).toHaveText(animals[1].question);
+  await expect(p.locator(".hint")).toHaveText(animals[29].clues[0]);
 });

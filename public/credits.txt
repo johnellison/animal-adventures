@@ -1,25 +1,43 @@
 Wild Atlas
 
 The original game code, globe ornaments, foreground scenery, sidewinder,
-illustrations and synthesized sounds are available under the MIT license.
+illustrations and discovery chord are available under the MIT license.
 The illustrated habitats, room and animal portraits are original digital art.
 
 Animal models by Quaternius, CC0 1.0
 https://creativecommons.org/publicdomain/zero/1.0/
 
-Wolf from Ultimate Animated Animal Pack
+Wolf and Fox from Ultimate Animated Animal Pack
 https://quaternius.com/packs/ultimateanimatedanimals.html
-Shark from Animated Fish Pack
+Shark and Dolphin from Animated Fish Pack
 https://quaternius.com/packs/animatedfish.html
 Frog from Easy Enemy Pack
 https://quaternius.com/packs/easyenemy.html
-Triceratops from Animated Dinosaur Pack
+Triceratops, Trex, Apatosaurus, Stegosaurus, Parasaurolophus and Velociraptor
+from Animated Dinosaur Pack
 https://quaternius.com/packs/animateddinosaurs.html
+
+Additional fish models (Clownfish, Manta_ray and Lionfish)
+https://quaternius.com/packs/cutefish.html
 
 GLB distribution and licence manifest
 https://github.com/trebeljahr/quaternius-showcase/tree/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb
 https://github.com/trebeljahr/quaternius-showcase/blob/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/LICENSES.md
 Materials, markings and staging are adapted in the game.
+
+Wildlife field recordings (public domain, trimmed with fades and level adjustments)
+Yellowstone National Park Sound Library
+https://www.nps.gov/yell/learn/photosmultimedia/soundlibrary.htm
+Wolf pack, Soda Butte, 46–53 s, NPS & MSU Acoustic Atlas / Jennifer Jerrett
+https://www.nps.gov/yell/learn/photosmultimedia/sounds-wolves.htm
+Elk, 72–79 s, NPS & MSU Acoustic Atlas / Jennifer Jerrett
+https://www.nps.gov/yell/learn/photosmultimedia/sounds-elk.htm
+Bison, 4–10 s, NPS / Jennifer Jerrett
+https://www.nps.gov/yell/learn/photosmultimedia/sounds-bison.htm
+Bald eagle and American coots, 0.3–7.3 s, NPS & MSU Acoustic Atlas / Jennifer Jerrett
+https://www.nps.gov/yell/learn/photosmultimedia/sounds-goldeneagle.htm
+Rattlesnake (species unspecified), 2–5 s, U.S. Fish and Wildlife Service
+https://commons.wikimedia.org/wiki/File:Rattlesnake.ogg
 
 Map geometry by Natural Earth (public domain), via world-atlas.
 https://www.naturalearthdata.com/

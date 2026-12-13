@@ -478,8 +478,9 @@ h2 {
 .read:before {
   content: "✓";
   position: absolute;
-  top: 6px;
-  right: 8px;
+  top: 1px;
+  right: 5%;
+  font-size: 0.7em;
 }
 .chosen,
 .tabs button[aria-pressed="true"] {
@@ -645,47 +646,6 @@ dialog > .teal {
   box-shadow: 0 1px 3px #0003;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .main:after {
-    content: "";
-    position: absolute;
-    top: 5%;
-    bottom: 5%;
-    width: 18%;
-    background: linear-gradient(105deg, transparent, #fff9, transparent);
-    animation: shine 6s infinite;
-  }
-  @keyframes shine {
-    0%,
-    70% {
-      left: 3%;
-      opacity: 0;
-    }
-    75% {
-      opacity: 0.8;
-    }
-    92%,
-    100% {
-      left: 80%;
-      opacity: 0;
-    }
-  }
-  .medal svg {
-    animation: wobble 1.8s infinite;
-  }
-  @keyframes wobble {
-    0%,
-    60%,
-    100% {
-      transform: rotate(0);
-    }
-    70%,
-    90% {
-      transform: rotate(10deg);
-    }
-    80% {
-      transform: rotate(-10deg);
-    }
-  }
   .field #habitat,
   dialog[open] {
     animation: arrive 0.6s ease-out;
@@ -963,7 +923,9 @@ dialog > .teal {
     transform: translate(52vw, -20vh) rotate(21deg);
   }
 }
-.field:has(#world[hidden]) .orbit button:not([data-do="photo"]) {
+.field.open:has(#world[hidden])
+  .orbit
+  button:is([data-do="left"], [data-do="move"], [data-do="right"]) {
   display: none;
 }
 @media (max-width: 780px) and (orientation: landscape) {
@@ -1244,4 +1206,107 @@ dialog > .teal {
   .row .art {
     flex: 1;
   }
+}
+
+#still.unknown:not([hidden]) {
+  display: grid;
+  place-items: center;
+  line-height: 1;
+  background: radial-gradient(circle at 42% 35%, #217575, #0a4242 60%, #002c2d);
+  color: #ffdf79;
+  text-shadow:
+    0 0.028em #996126,
+    0 0.045em 0.05em #001b2488;
+  box-shadow:
+    inset 0 0 0 3px #966431,
+    0 9px 0 #86502b,
+    0 18px 36px #011a2266;
+}
+.unknown:before,
+.unknown:after {
+  content: "";
+  position: absolute;
+  inset: 6%;
+  border-radius: 50%;
+  border: 2px dashed #ffda7bab;
+}
+.unknown:after {
+  inset: 10%;
+  border: 1px solid #ffda7b77;
+}
+.selection {
+  position: absolute;
+  left: 70%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  justify-items: center;
+  gap: 0.4em;
+  padding: 0.7em 1em;
+  color: var(--cream);
+  font: 600 clamp(18px, 2vw, 30px) var(--head);
+  text-align: center;
+  white-space: nowrap;
+  box-shadow: 0 8px 25px #082a2a66;
+  background: #103f3d;
+  border: 3px solid #fed271;
+  border-radius: 24px;
+  pointer-events: none;
+}
+.selection .art {
+  width: min(18vw, 25vh);
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.recNote {
+  padding: 0.45em 0.75em;
+  background: var(--glass);
+  border-radius: 30px;
+}
+.field:not(.open) #stage,
+.field:has(#world[hidden]) #stage {
+  cursor: default;
+}
+@media (max-aspect-ratio: 1/1) {
+  .selection {
+    left: 50%;
+    top: 30%;
+    font-size: 16px;
+    padding: 0.45em 0.8em;
+  }
+  .selection .art {
+    width: min(25vw, 15vh);
+  }
+}
+@media (max-width: 1000px) {
+  .orbit {
+    gap: 6px;
+  }
+  .orbit .clip,
+  .orbit [data-do="move"] {
+    padding: 0 12px;
+    font-size: 15px;
+  }
+  .open .orbit .clip {
+    font-size: 0;
+    width: 42px;
+    padding: 0;
+  }
+  .open .orbit .clip svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+@media (orientation: portrait) and (max-height: 665px) {
+  .selection {
+    top: 28%;
+    font-size: 14px;
+  }
+}
+.stamp {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.open .orbit .clip {
+  border-radius: 36px;
 }

@@ -1,6 +1,6 @@
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { animals, tile } from "./animals";
+import { animals, portraitStyle } from "./animals";
 import { scenery } from "./habitat";
 import { mapSource, buildGlobe } from "./globe";
 
@@ -47,7 +47,16 @@ let heading = 0,
   zoom = 1,
   mixer: T.AnimationMixer | undefined,
   elapsed = 0;
-let gesture: { id: number; x: number; start: number } | undefined;
+let gesture:
+  | {
+      id: number;
+      x: number;
+      start: number;
+      last: number;
+      time: number;
+      velocity: number;
+    }
+  | undefined;
 let onSelect: (i: number) => void = () => {};
 let turns = 0,
   playingMotion = false;
@@ -163,6 +172,12 @@ function load(i: number) {
                 )[mat.name] || 0x769686,
               );
             }
+            if (
+              item.id === "arctic" &&
+              mat.color &&
+              ["Main", "Main_Light", "Grey"].includes(mat.name)
+            )
+              mat.color.set(mat.name === "Main" ? 0xe3ebf1 : 0xfffdf6);
             if (i === 1 && mat.color)
               mat.color.set(mat.name === "Top" ? 0x467993 : 0xe4f6f9);
             if (i === 3 && mat.color) {
@@ -217,12 +232,12 @@ function load(i: number) {
   return pool.get(i)!;
 }
 function fallback() {
-  const needed = active < 0 ? !renderer : !renderer || !loaded;
+  const needed = active < 0 ? !renderer : !revealed || !renderer || !loaded;
   still.hidden = !needed;
   canvas.hidden = needed;
   if (!needed) return;
   still.className = active < 0 ? "map" : revealed ? "portrait" : "unknown";
-  still.style.cssText = active < 0 ? "" : tile(active);
+  still.style.cssText = active < 0 || !revealed ? "" : portraitStyle(active);
   still.innerHTML = active < 0 ? "" : revealed ? "" : "?";
   if (active < 0) {
     const map = new Image();
@@ -250,6 +265,11 @@ function resize() {
 }
 function lost() {
   renderer = undefined;
+  if (glide) {
+    const action = glide;
+    cancelSpin();
+    action.done(action.stop);
+  }
   fallback();
 }
 function applyMaterial() {
@@ -265,9 +285,23 @@ export function show(index: number, open: boolean, clue = -1) {
   revealed = open;
   detail = clue;
   if (changed) {
+    cancelSpin();
     arrival = reduce.matches ? 0 : 1;
-    if (index >= 0 && !habitats.has(index) && renderer) {
-      const habitat = scenery(index);
+    if (
+      index >= 0 &&
+      animals[index].model &&
+      !habitats.has(index) &&
+      renderer
+    ) {
+      const habitat = scenery(
+        isWater(index)
+          ? 1
+          : index >= 5
+            ? animals[index].biome === 4
+              ? 4
+              : 0
+            : index,
+      );
       scene.add(habitat.root);
       habitats.set(index, habitat);
     }
@@ -282,12 +316,16 @@ export function show(index: number, open: boolean, clue = -1) {
     mixer?.stopAllAction();
     mixer = undefined;
     display.clear();
-    heading = goal = index < 0 ? 0 : [-1.07, -1.24, 0.18, -0.73, -1.06][index];
+    heading = goal =
+      index < 0
+        ? 0
+        : ([-1.07, -1.24, 0.18, -0.73, -1.06][index] ??
+          (animals[index].id === "manta" ? -0.48 : -1.08));
     globe.room.visible = index < 0;
     display.visible = index >= 0;
     zoom = index < 0 || reduce.matches ? 1 : 0.45;
     resize();
-    if (index >= 0 && renderer) {
+    if (index >= 0 && animals[index].model && renderer) {
       load(index)
         .then(({ model, clips, foot }) => {
           if (index !== active) return;
@@ -296,7 +334,9 @@ export function show(index: number, open: boolean, clue = -1) {
           floor = foot;
           if (clips.length) {
             mixer = new T.AnimationMixer(model);
-            const idle = clips.find((c) => /idle$|swim$/i.test(c.name));
+            const idle = clips.find((c) =>
+              /idle$|swim$|swimming_normal$/i.test(c.name),
+            );
             if (idle) mixer.clipAction(idle).play();
           }
           applyMaterial();
@@ -333,7 +373,7 @@ export function replay() {
       if (playing !== mixer) return;
       const walk =
         clips.find((c) => /walk$|jump$/i.test(c.name)) ||
-        clips.find((c) => /swim$/i.test(c.name));
+        clips.find((c) => /swim$|swimming_fast$/i.test(c.name));
       if (!walk) return;
       returnToIdle?.();
       playing.stopAllAction();
@@ -344,7 +384,9 @@ export function replay() {
         playing.removeEventListener("finished", end);
         returnToIdle = undefined;
         playing.stopAllAction();
-        const idle = clips.find((c) => /idle$|swim$/i.test(c.name));
+        const idle = clips.find((c) =>
+          /idle$|swim$|swimming_normal$/i.test(c.name),
+        );
         if (idle) {
           const action = playing
             .clipAction(idle)
@@ -359,7 +401,56 @@ export function replay() {
     });
   }
 }
-export function init(select: (i: number) => void) {
+const isWater = (i: number) => [1, 9].includes(animals[i]?.biome ?? i);
+let glide:
+  | {
+      from: number;
+      delta: number;
+      time: number;
+      duration: number;
+      stop: number;
+      done: (id: number) => void;
+    }
+  | undefined;
+export function cancelSpin() {
+  glide = undefined;
+  globe.mark(-1);
+  needsPaint = true;
+}
+export function spinTo(
+  id: number,
+  velocity: number,
+  done: (id: number) => void,
+) {
+  cancelSpin();
+  if (!renderer || reduce.matches) {
+    done(id);
+    return;
+  }
+  const sign = Math.sign(velocity) || 1,
+    turn = Math.PI * 2;
+  const end = (-(90 + animals[id].coords[1]) * Math.PI) / 180;
+  let arc = ((((end - heading) * sign) % turn) + turn) % turn;
+  const extra = Math.min(1, Math.abs(velocity) / 7);
+  if (arc < 1.6 + extra * 2.8) arc += turn;
+  const duration = Math.min(
+    4150,
+    Math.max(1750, (2000 * arc) / (2.7 + extra * 2.5)),
+  );
+  glide = {
+    from: heading,
+    delta: sign * arc,
+    time: performance.now(),
+    duration,
+    stop: id,
+    done,
+  };
+  globe.mark(id);
+}
+export function init(
+  select: (i: number) => void,
+  fling: (speed: number) => void,
+) {
   onSelect = select;
   try {
     renderer = new T.WebGLRenderer({
@@ -376,18 +467,40 @@ export function init(select: (i: number) => void) {
   new ResizeObserver(resize).observe(stage);
   resize();
   stage.onpointerdown = (e) => {
-    gesture = { id: e.pointerId, x: e.clientX, start: goal };
+    if (!e.isPrimary || e.button !== 0) return;
+    if (active < 0) cancelSpin();
+    gesture = {
+      id: e.pointerId,
+      x: e.clientX,
+      start: heading,
+      last: e.clientX,
+      time: e.timeStamp,
+      velocity: 0,
+    };
     stage.setPointerCapture(e.pointerId);
   };
   stage.onpointermove = (e) => {
-    if (gesture?.id === e.pointerId)
+    if (gesture?.id === e.pointerId) {
+      const slope =
+        ((e.clientX - gesture.last) * 5000) /
+        stage.clientWidth /
+        Math.max(10, e.timeStamp - gesture.time);
+      gesture.velocity = 0.32 * gesture.velocity + 0.68 * slope;
+      gesture.time = e.timeStamp;
+      gesture.last = e.clientX;
       goal = gesture.start + ((e.clientX - gesture.x) * 5) / stage.clientWidth;
+    }
   };
   stage.onpointercancel = () => {
     gesture = undefined;
   };
   stage.onpointerup = (e) => {
-    if (gesture && Math.abs(e.clientX - gesture.x) < 7 && active < 0) {
+    if (!gesture || gesture.id !== e.pointerId) return;
+    const delta = e.clientX - gesture.x;
+    if (active < 0 && Math.abs(delta) >= 7) {
+      heading = goal;
+      fling(Math.sign(delta) * Math.max(0.8, Math.abs(gesture.velocity)));
+    } else if (active < 0) {
       const rect = stage.getBoundingClientRect();
       const ray = new T.Raycaster();
       ray.setFromCamera(
@@ -408,6 +521,16 @@ export function init(select: (i: number) => void) {
     if (!renderer) return;
     requestAnimationFrame(draw);
     if (document.hidden || ms - last < 1000 / 45) return;
+    if (glide) {
+      const u = Math.min(1, Math.max(0, (ms - glide.time) / glide.duration));
+      heading = goal = glide.from + glide.delta * (1 - (1 - u) ** 2);
+      if (reduce.matches || ms >= glide.time + glide.duration + 300) {
+        const action = glide;
+        cancelSpin();
+        action.done(action.stop);
+      }
+    }
+    if (canvas.hidden) return;
     // Reduced motion keeps the last rendered frame until the player acts.
     if (reduce.matches && !needsPaint && heading === goal && !playingMotion) {
       last = ms;
@@ -437,16 +560,18 @@ export function init(select: (i: number) => void) {
     camera.updateProjectionMatrix();
     light.intensity = 2.25 + flare * 2.1;
     if (active < 0) {
-      globe.spin.rotation.y = heading + Math.sin(t * 0.55) * 0.082;
+      globe.spin.rotation.y = heading;
       globe.room.rotation.x = 0.14;
     } else {
       zoom += ((revealed ? 1 : detail === 0 ? 0.99 : 0.73) - zoom) * smooth;
       if (!reduce.matches || playingMotion) mixer?.update(dt);
       display.rotation.y = heading + Math.sin(t * 0.62) * 0.12;
-      display.rotation.x = active === 2 ? 0.31 : 0.1;
+      display.rotation.x =
+        active === 2 ? 0.31 : animals[active].id === "manta" ? 0.53 : 0.1;
       display.scale.setScalar(zoom);
-      display.position.y =
-        active === 1 ? Math.sin(t * 1.8) * 0.086 : (floor - 0.56) * zoom;
+      display.position.y = isWater(active)
+        ? Math.sin(t * 1.8) * 0.086
+        : (floor - 0.56) * zoom;
       habitats.get(active)?.animate(t, heading, arrival, zoom);
       if (active === 2) {
         display.scale.y *= 1 + 0.025 * Math.sin(t * 2.3);

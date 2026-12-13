@@ -1,9 +1,11 @@
+import { extra } from "./deck";
 export interface AnimalEncounter {
   id: string;
   name: string;
   place: string;
   coords: [number, number];
   model: string;
+  biome?: number;
   question: string;
   clues: [string, string, string];
   facts: [string, string, string];
@@ -17,11 +19,11 @@ export const animals: AnimalEncounter[] = [
     place: "Yellowstone, USA",
     coords: [44.9, -110.2],
     model: "Wolf",
-    question: "Who’s hiding in the pines?",
+    question: "Who am I?",
     clues: [
-      "Four toes on each paw. Two pointy ears above the grass.",
-      "A long howl rolls across the valley. Another voice answers!",
-      "My family travels together. We’re called a pack.",
+      "Several travellers left what looks like one line of prints in the snow. They stepped in each other’s tracks.",
+      "My family marks the edges of our territory with messages others can smell.",
+      "Our voices can reach the next valley. We’re wild relatives of dogs that live in packs.",
     ],
     facts: [
       "A howl can help wolves find their pack when they’re far apart.",
@@ -39,9 +41,9 @@ export const animals: AnimalEncounter[] = [
     model: "Shark",
     question: "What’s swimming below us?",
     clues: [
-      "A triangle cuts through the water. A white belly flashes below.",
-      "You hear bubbles and waves. I swim past without a growl or a splash.",
-      "My teeth grow in rows. When I lose one, another takes its place.",
+      "I have special sensors in my snout. They pick up the tiny electric fields of hidden animals.",
+      "Parts of my body stay warmer than the surrounding seawater. Seals are on the menu.",
+      "I have rows of replacement teeth, a grey back and a white belly. My skeleton is cartilage.",
     ],
     facts: [
       "Great whites visit these California islands in autumn, when there are lots of seals nearby.",
@@ -57,11 +59,11 @@ export const animals: AnimalEncounter[] = [
     place: "Sonoran Desert, Arizona",
     coords: [32, -112.9],
     model: "Sidewinder",
-    question: "Who made those tracks?",
+    question: "Who am I?",
     clues: [
-      "Slanted lines cross the sand. I have no feet at all!",
-      "That buzzing rattle comes from the end of my tail.",
-      "I move sideways, lifting loops of my body over the sand.",
+      "A row of parallel marks crosses the dune. They point at an angle to the direction I travelled.",
+      "Pits near my eyes detect the warmth of a passing mouse, even in darkness.",
+      "Two scales look like horns above my eyes. I move sideways and can shake a rattle on my tail.",
     ],
     facts: [
       "Sidewinders lift parts of their bodies as they move. Look for a row of little lines in the sand.",
@@ -77,11 +79,11 @@ export const animals: AnimalEncounter[] = [
     place: "Sipaliwini, Suriname",
     coords: [2, -56.1],
     model: "Frog",
-    question: "What just hopped past?",
+    question: "Who am I?",
     clues: [
-      "I’m bright blue with tiny black spots. I could sit on a spoon.",
-      "Hear the trickling stream? Look on the rocks beside it.",
-      "My bright skin warns hungry animals that I’m poisonous.",
+      "I live near streams but I’m a poor swimmer. There’s no webbing between my toes.",
+      "My striking colours are a warning, not a disguise. I look for tiny prey in daylight.",
+      "I’m a tiny amphibian with cobalt skin and black spots. My skin is poisonous.",
     ],
     facts: [
       "These little frogs live near streams, but they are poor swimmers. Their toes have no webbing.",
@@ -98,10 +100,10 @@ export const animals: AnimalEncounter[] = [
     place: "Ancient Montana, USA",
     coords: [47, -106],
     model: "Triceratops",
-    question: "Who’s shaking the ground?",
+    question: "Who am I?",
     clues: [
-      "A huge bony frill rises above the ferns. I walk on four legs.",
-      "Imagine my heavy footsteps. Nobody has ever heard my real voice.",
+      "My beak cuts plants and batteries of teeth slice them. I lived alongside a two-fingered giant.",
+      "I carried a huge bony frill above my neck and walked on four legs.",
       "Count my horns. Two above my eyes and one over my nose!",
     ],
     facts: [
@@ -113,7 +115,69 @@ export const animals: AnimalEncounter[] = [
     source:
       "https://www.floridamuseum.ufl.edu/fossilproject/blog/featured-fossil-triceratops-vs-tyrannosaurus/",
   },
+  ...extra,
 ];
 export function tile(index: number) {
   return `background-position:${(index % 3) * 50}% ${index > 2 ? 100 : 0}%`;
+}
+
+export const allIds = animals.map((_, i) => i);
+const sheets = [
+  "/deck0.webp",
+  "/deck1.webp",
+  "/deck2.webp",
+  "/deck3.webp",
+  "/deck4.webp",
+  "/deck5.webp",
+  "/deck6.webp",
+  "/deck7.webp",
+  "/deck8.webp",
+  "/deck9.webp",
+];
+export function portraitStyle(i: number) {
+  if (i < 5) return tile(i);
+  const n = i - 5;
+  return (
+    tile(n % 6) + ";background-image:url(" + sheets[Math.floor(n / 6)] + ")"
+  );
+}
+export function habitatStyle(i: number) {
+  const n = animals[i].biome ?? i;
+  return tile(n % 6) + (n >= 6 ? ";background-image:url(/places.webp)" : "");
+}
+export const regions = [
+  {
+    name: "The Americas",
+    image: 0,
+    ids: [
+      11, 5, 24, 17, 2, 19, 7, 10, 13, 3, 21, 9, 25, 16, 0, 22, 26, 23, 8, 12,
+      6, 20, 27, 15, 18, 28, 14, 1,
+    ],
+  },
+  { name: "Prehistoric Earth", image: 4, ids: [32, 29, 31, 33, 4, 34, 30] },
+  { name: "Indonesia", image: 5, ids: [38, 37, 40, 35, 36, 39, 61, 64] },
+  { name: "Australia", image: 11, ids: [44, 41, 46, 43, 45, 42] },
+  { name: "Frozen North", image: 7, ids: [49, 47, 50, 48, 51, 52] },
+  { name: "Africa", image: 6, ids: [54, 55, 53, 57, 56, 58] },
+  { name: "Ocean giants", image: 9, ids: [59, 60, 62, 63] },
+  { name: "California", image: 10, ids: [17, 18, 1, 22, 63] },
+  { name: "Colorado", image: 0, ids: [10, 6, 30] },
+  { name: "Bali", image: 5, ids: [37, 38, 39, 61] },
+];
+export function shuffle(ids: number[]) {
+  const a = ids.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+export function itinerary() {
+  const route = regions.slice(0, 7).map((r) => r.ids.slice());
+  const order: number[] = [];
+  for (const i of [0, 0, 0, 0, 1, 2, 3, 4, 0, 5, 6, 0, 1, 2])
+    order.push(route[i].shift()!);
+  while (route.some((r) => r.length))
+    for (const r of route) if (r.length) order.push(r.shift()!);
+  return order;
 }
