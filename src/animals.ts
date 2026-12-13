@@ -139,6 +139,7 @@ const sheets = [
   "/deck13.webp",
   "/deck14.webp",
   "/deck15.webp",
+  "/deck16.webp",
 ];
 export function portraitStyle(i: number) {
   if (i < 5) return tile(i);
@@ -188,6 +189,7 @@ export const regions = [
     ids: [73, 78, 66, 45, 65, 79, 2, 3, 61, 67, 74, 80, 81, 96, 25, 41, 86, 35],
   },
   { name: "Wild sounds", image: 0, ids: [0, 2, 20, 10, 19, 5, 8] },
+  { name: "England", image: 0, ids: [101, 102, 103, 104, 105, 106] },
 ];
 export function shuffle(ids: number[]) {
   const a = ids.slice();
@@ -200,6 +202,7 @@ export function shuffle(ids: number[]) {
 export function itinerary() {
   const route = regions.slice(0, 7).map((r) => r.ids.slice());
   // Include any species outside the seven main routes, such as the Indian king cobra.
+  route.push(regions[12].ids.slice());
   const scheduled = new Set(route.flat());
   route.push(allIds.filter((i) => !scheduled.has(i)));
   const order: number[] = [];

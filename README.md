@@ -2,13 +2,17 @@
 
 [Play the game](https://wild-atlas-game.vercel.app)
 
-Solve 101 wildlife mysteries. Start in the Americas, meet dinosaurs and explore habitats from the Arctic to the reefs of Indonesia. Each animal has three clues, an illustrated reveal, three facts and a question. Fifteen also have interactive 3D models. Play at your own pace, for one stop or the entire expedition.
+Solve 107 wildlife mysteries. Start in the Americas, meet dinosaurs and explore habitats from the Arctic to the reefs of Indonesia. Each animal has three clues, an illustrated reveal, three facts and a question. Fifteen also have interactive 3D models. Play at your own pace, for one stop or the entire expedition.
+
+## Race the Fox
+
+Play as one team. Pick a picture and lock in each guess. Collect five stars before the fox collects three paw prints for misses. Each shuffled race has up to seven different animals. Expert mode allows two clues and no peek. The race and regular expedition save separately on this device. Review answers on the result screen, then race again.
 
 ## Play on a call
 
 Share the game tab with sound. Pick **Start expedition**. Let one explorer choose a clue and the other make the first guess, then swap jobs. You decide when the animal appears. Try **Tiny peek** if you get stuck. Open the illustrated close-up or ask the question on the last fact button. **Next animal** moves straight to the next mystery. The journal collects discoveries regardless of your guesses.
 
-Drag to turn the globe, hover over a pin to read the place name, and click it to visit. Choose a region in **Destinations** or use **Spin the globe** for a surprise. Try **Venom & poison** to compare defences, **Wild sounds** for seven listening challenges or **Bali** to travel around the island. Tap to skip the dive from the globe. With reduced motion or without WebGL the surprise opens immediately. Select **Listen** on supported stops to play a field recording. In Cockscomb Basin choose **Forest sounds** for a quiet loop of [Belize – Jungle at Night](https://freesound.org/people/RTB45/sounds/325320/) by RTB45, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The excerpt was recorded in Cayo, Belize, trimmed and faded. It continues across clues and stops when you leave the encounter. The buttons are silent and mute also silences the discovery chord.
+Drag to turn the globe, hover over a pin to read the place name, and click it to visit. Choose a region in **Destinations** or use **Spin the globe** for a surprise. Try **Venom & poison** to compare defences, **Wild sounds** for seven listening challenges **Bali** to travel around the island or **England** to discover six local species. Tap to skip the dive from the globe. With reduced motion or without WebGL the surprise opens immediately. Select **Listen** on supported stops to play a field recording. In Cockscomb Basin choose **Forest sounds** for a quiet loop of [Belize – Jungle at Night](https://freesound.org/people/RTB45/sounds/325320/) by RTB45, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The excerpt was recorded in Cayo, Belize, trimmed and faded. It continues across clues and stops when you leave the encounter. The buttons are silent and mute also silences the discovery chord.
 
 | Key         | Action                               |
 | ----------- | ------------------------------------ |

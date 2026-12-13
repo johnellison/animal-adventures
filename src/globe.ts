@@ -12,7 +12,7 @@ export function buildGlobe(onLoad: () => void) {
   texture.colorSpace = T.SRGBColorSpace;
   texture.anisotropy = 4;
   const earth = new T.Mesh(
-    new T.SphereGeometry(1, 96, 64),
+    new T.SphereGeometry(1, 144, 96),
     new T.MeshPhongMaterial({
       map: texture,
       specular: 0x223322,
@@ -78,7 +78,10 @@ export function buildGlobe(onLoad: () => void) {
       ((90 + lon) * Math.PI) / 180,
     );
   const pins: T.Mesh[] = [];
-  const stops = [0, 1, 2, 3, 37, 41, 47, 54, 32, 11, 23, 19, 58, 49];
+  const stops = [
+    0, 1, 2, 3, 37, 41, 47, 54, 32, 11, 23, 19, 58, 49, 101, 56, 99, 81, 34, 46,
+    94,
+  ];
   const route = stops.map((id) => animals[id].coords);
   route.forEach((coords, i) => {
     let marker = new T.Group();

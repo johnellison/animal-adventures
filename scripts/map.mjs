@@ -1,12 +1,16 @@
 // Regenerate the static map texture only when its cartography changes.
 import { chromium } from "playwright";
 import { writeFile } from "node:fs/promises";
-import { feature } from "topojson-client";
-import land from "world-atlas/land-110m.json" with { type: "json" };
-const browser = await chromium.launch();
+import { feature, mesh } from "topojson-client";
+import land from "world-atlas/countries-50m.json" with { type: "json" };
+const browser = await chromium.launch({ args: ["--mute-audio"] });
 try {
   const page = await browser.newPage();
-  const result = await page.evaluate(paint, feature(land, land.objects.land));
+  const result = await page.evaluate(paint, {
+    countries: feature(land, land.objects.countries),
+    coast: mesh(land, land.objects.countries, (a, b) => a === b),
+    borders: mesh(land, land.objects.countries, (a, b) => a !== b),
+  });
   await writeFile(
     "public/atlas.webp",
     Buffer.from(result.split(",")[1], "base64"),
@@ -15,11 +19,12 @@ try {
   await browser.close();
 }
 
-function paint(continents) {
+function paint({ countries, coast, borders }) {
   const map = document.createElement("canvas");
-  map.width = 2048;
-  map.height = 1024;
+  map.width = 4096;
+  map.height = 2048;
   const c = map.getContext("2d");
+  c.scale(2, 2);
   let seed = 3;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const gradient = (stops) => {
@@ -35,42 +40,64 @@ function paint(continents) {
     "#93e5de",
   ]);
   c.fillRect(0, 0, 2048, 1024);
-  const path = new Path2D();
-  function draw(rings) {
+  // Natural Earth has already split features at the date line. Rewrapping
+  // a ring with an exact 180° coordinate can move a whole continent off-canvas.
+  function project([lng, lat]) {
+    return [((180 + lng) * 2048) / 360, ((90 - lat) * 1024) / 180];
+  }
+  function lines(rings, dest = new Path2D(), close = false) {
     for (const ring of rings) {
-      // Unwrap islands straddling the international date line.
-      let prev = ring[0][0];
-      ring.forEach(([x, y], i) => {
-        if (x - prev > 180) x -= 360;
-        if (x - prev < -180) x += 360;
-        path[i ? "lineTo" : "moveTo"](
-          ((180 + x) * 2048) / 360,
-          ((90 - y) * 1024) / 180,
-        );
-        prev = x;
+      // The same date-line vertex may be encoded as either -180 or +180.
+      // Select the edge of the sheet nearest the rest of this feature.
+      const neighbor = ring.find(([x]) => Math.abs(x) < 180)?.[0] ?? 0;
+      let prev = neighbor;
+      ring.forEach(([lon, lat], i) => {
+        if (lat > -80 && close) lon += 360 * Math.round((prev - lon) / 360);
+        if (lat <= -80 && Math.abs(lon) === 180) lon = prev < 0 ? -180 : 180;
+        const move = !i || (!close && Math.abs(lon - prev) > 180);
+        dest[move ? "moveTo" : "lineTo"](...project([lon, lat]));
+        prev = lon;
       });
-      if (ring.some(([, lat]) => lat < -82)) {
-        path.lineTo(((180 + prev) * 2048) / 360, 1024);
-        path.lineTo(((180 + ring[0][0]) * 2048) / 360, 1024);
-      }
-      path.closePath();
+      if (close) dest.closePath();
     }
+    return dest;
   }
-  for (const f of continents.features) {
-    const g = f.geometry;
-    if (g.type === "Polygon") draw(g.coordinates);
-    if (g.type === "MultiPolygon") g.coordinates.forEach(draw);
+  const path = new Path2D();
+  for (const { geometry: g } of countries.features) {
+    if (g.type === "Polygon") lines(g.coordinates, path, true);
+    if (g.type === "MultiPolygon")
+      g.coordinates.forEach((rings) => lines(rings, path, true));
   }
+  for (const [lat, lon, expected] of [
+    [-22, 17, true],
+    [52, -1, true],
+    [48, 2, true],
+    [32, 101, true],
+    [-8.4, 115.2, true],
+    [42, -102, true],
+    [-17, -55, true],
+    [-25, 134, true],
+    [-80, 65, true],
+    [0, -31, false],
+    [0, -145, false],
+  ]) {
+    if (
+      c.isPointInPath(path, ...project([lon, lat]).map((x) => 2 * x)) !==
+      expected
+    )
+      throw new Error("Land/sea check failed at " + [lat, lon]);
+  }
+  const shoreline = lines(coast.coordinates);
   c.lineJoin = "round";
   for (const [w, s] of [
-    [23, "#81f1d75c"],
-    [12, "#95eed9aa"],
-    [6, "#267662"],
-    [3, "#ffec97"],
+    [14, "#81f1d75c"],
+    [7, "#95eed9aa"],
+    [3.2, "#267662"],
+    [1.6, "#ffec97"],
   ]) {
     c.strokeStyle = s;
     c.lineWidth = w;
-    c.stroke(path);
+    c.stroke(shoreline);
   }
   c.fillStyle = gradient([
     "#fffce0",
@@ -101,6 +128,9 @@ function paint(continents) {
     c.fill();
   }
   c.restore();
+  c.strokeStyle = "#6e622583";
+  c.lineWidth = 0.9;
+  c.stroke(lines(borders.coordinates));
   c.strokeStyle = "#fffdce36";
   c.lineWidth = 1;
   for (let x = 0; x < 2048; x += 2048 / 24) {
@@ -118,7 +148,7 @@ function paint(continents) {
   for (let i = 0; i < 950; i++) {
     const x = rand() * 2048,
       y = rand() * 1024;
-    if (c.isPointInPath(path, x, y)) continue;
+    if (c.isPointInPath(path, x * 2, y * 2)) continue;
     c.strokeStyle = "#e7fff967";
     c.beginPath();
     c.moveTo(x, y);
@@ -126,5 +156,5 @@ function paint(continents) {
     c.quadraticCurveTo(x + 12, y - 3, x + 16, y);
     c.stroke();
   }
-  return map.toDataURL("image/webp", 0.94);
+  return map.toDataURL("image/webp", 0.86);
 }

@@ -1327,3 +1327,120 @@ dialog > .teal {
   user-select: none;
   -webkit-user-select: none;
 }
+.faceoff,
+.score,
+.score span,
+.review {
+  display: flex;
+  align-items: center;
+}
+.faceoff {
+  gap: 1em;
+}
+.faceoff .art {
+  width: 26%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  flex: none;
+  box-shadow: 0 0 0 4px #facb68;
+}
+.score {
+  justify-content: space-between;
+  gap: 4px;
+  font: 600 0.84em var(--head);
+}
+.score span {
+  gap: 0.16em;
+}
+.score i {
+  line-height: 0;
+  color: #927e5b;
+  opacity: 0.55;
+}
+.score .earned {
+  color: #ad5c14;
+  opacity: 1;
+}
+.score svg {
+  width: 1.07em;
+  height: 1.07em;
+}
+.score span:first-child .earned svg {
+  fill: #ffd646;
+}
+.score span:last-child .earned svg {
+  fill: #be7133;
+  color: #97411b;
+}
+.race-status {
+  font: 600 0.78em var(--head);
+  color: #27746d;
+  margin-top: 0.42em;
+}
+.race-end .score {
+  font-size: clamp(14px, 2.4vw, 23px);
+}
+.race-end .row {
+  justify-content: center;
+  gap: 6px;
+  margin: 1.3em 0 1.85em;
+}
+.race-end .review {
+  width: 17%;
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0;
+}
+.race-end .review .art {
+  width: 100%;
+}
+.review svg {
+  position: absolute;
+  bottom: -8px;
+  right: 0;
+  color: #fff2cf;
+  background: #1f6656;
+  padding: 3px;
+  border-radius: 50%;
+}
+.review.miss svg {
+  background: #99512d;
+}
+@media (max-height: 665px) {
+  .race-end .medal {
+    display: none;
+  }
+  .race-end p {
+    font-size: 15px;
+  }
+  .race-end .row {
+    margin: 8px auto 17px;
+  }
+  .race-end .link {
+    margin-top: 3px;
+  }
+  .race-end .review {
+    max-width: 14vh;
+  }
+}
+@media (max-width: 390px) {
+  .score {
+    font-size: 13px;
+  }
+  .smallnav button {
+    padding-inline: 8px;
+  }
+}
+#still.map {
+  width: 92%;
+  height: auto;
+  aspect-ratio: 2;
+  border-radius: 12%;
+}
+#still.map img {
+  width: 100%;
+  height: 100%;
+}
+#still.map:after {
+  border-radius: 12%;
+}

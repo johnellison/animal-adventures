@@ -25,11 +25,15 @@ import {
   Check,
   Egg,
   Sparkles,
+  Trophy,
+  Star,
+  Flag,
   Eye,
   RefreshCw,
   Plane,
   Footprints,
 } from "lucide";
+import { newRace, restoreRace, result, goal, limit, type Race } from "./race";
 import * as audio from "./audio";
 import {
   animals,
@@ -70,6 +74,9 @@ const icons = {
   Check,
   Egg,
   Sparkles,
+  Trophy,
+  Star,
+  Flag,
   Eye,
   RefreshCw,
   Plane,
@@ -81,6 +88,8 @@ const header = document.querySelector("header")!;
 const play = document.querySelector<HTMLElement>("#play")!;
 const dialog = document.querySelector("dialog")!;
 const habitat = document.querySelector<HTMLElement>("#habitat")!;
+let race: Race | undefined,
+  racing = false;
 const key = "wild-atlas-2";
 let found = new Set<number>(),
   route: number[] = [],
@@ -102,6 +111,7 @@ try {
   const data = JSON.parse(
     localStorage.getItem(key) ?? localStorage.getItem("wild-atlas-1") ?? "{}",
   );
+  race = restoreRace(data.race);
   found = new Set(allIds.filter((i) => data.found?.includes(i)));
   if (
     Array.isArray(data.route) &&
@@ -130,6 +140,7 @@ function save() {
       key,
       JSON.stringify({
         found: [...found],
+        race,
         route: started ? route : [],
         position,
       }),
@@ -176,6 +187,7 @@ function nav() {
 function home() {
   stopSpin();
   stopAudio();
+  racing = false;
   index = -1;
   mode = "home";
   game.className = "home";
@@ -188,7 +200,7 @@ function home() {
  <h1>Wild<br/><em>Atlas</em></h1></div>
  <p>Can you solve ${size} animal mysteries?</p>
  ${button("start", started ? "Continue expedition" : "Start expedition", "Play", "gold main")}
- <div class="smallnav">${button("map", "Destinations", "Map", "link")}${button("random", "Surprise me", "Compass", "link")}</div>
+ <div class="smallnav">${button("map", "Destinations", "Map", "link")}${button("race", "Race the Fox", "Trophy", "link")}</div>
  </div>
  <div class="globe-label">${button("random", "Spin the globe", "Rotate3d", "plaque", "Spin the globe")}
  <small>Drag to explore · Tap a pin to visit</small></div>`;
@@ -209,7 +221,7 @@ function journal() {
 }
 function map() {
   // Show the short themed trails alongside the geographic starting points.
-  const stops = [0, 1, 2, 9, 10, 11, 7, 8, 3, 4, 5, 6];
+  const stops = [0, 1, 12, 5, 2, 9, 10, 11, 7, 8, 3, 4, 6];
   pop(
     "Where shall we go?",
     `<p>Choose your first stop. Keep playing to explore the rest of the world.</p>
@@ -258,6 +270,7 @@ function freshFirst(ids: number[]) {
   ];
 }
 function begin(first: number[], random = false, review = false) {
+  racing = false;
   const tail = (random ? shuffle(allIds) : itinerary()).filter(
     (i) => !first.includes(i),
   );
@@ -266,7 +279,49 @@ function begin(first: number[], random = false, review = false) {
   started = true;
   encounter(review);
 }
+function raceIntro() {
+  pop(
+    "Race the Fox",
+    `<div class="faceoff">${portrait(101)}<p>Work together. Get <strong>${goal} right</strong> before the fox gets <strong>${limit} misses</strong>. Take as long as you like.</p></div>
+ <p>Choose a picture and lock in your answer. A correct pick earns a star. A miss earns the fox a paw print.</p>
+ ${race ? button("resumeRace", result(race).over ? "See result" : "Resume race", "Play", "gold") : ""}
+ <p class="note">Start a new race with three clues and a peek, or try Expert with just two clues and no peek.</p>
+ ${button("newRace:0", "New race", "Flag", "teal")}${button("newRace:1", "Expert race", "Star", "glass")}`,
+  );
+}
+function track(r: Race) {
+  const { team, fox } = result(r);
+  const marks = (n: number, max: number, name: Icon) =>
+    Array.from(
+      { length: max },
+      (_, i) => `<i class="${i < n ? "earned" : ""}">${icon(name)}</i>`,
+    ).join("");
+  return `<div class="score" aria-label="Team ${team} of ${goal}, Fox ${fox} of ${limit}"><span>Team ${marks(team, goal, "Star")}</span><span>Fox ${marks(fox, limit, "PawPrint")}</span></div>`;
+}
+function finishRace() {
+  if (!race) return;
+  const { won, team, fox } = result(race);
+  const last = race;
+  const played = last.ids.slice(0, last.answers.length);
+  stopAudio();
+  mode = "complete";
+  game.className = "finale";
+  stage.show(-1, false);
+  nav();
+  play.innerHTML = `<div class="ending race-end"><div class="medal">${icon(won ? "Trophy" : "PawPrint")}</div>
+ <h2>${won ? "Your team wins!" : "The fox wins!"}</h2>
+ ${track(last)}
+ <p>${team} stars and ${fox} paw prints. ${won ? "Which clue cracked the case?" : "Can you beat the fox next time?"}</p>
+ <div class="row">${played.map((id, i) => `<button data-do="photoRace:${id}" aria-label="${animals[id].name}" class="review ${last.answers[i] === id ? "right" : "miss"}">${portrait(id)}${icon(last.answers[i] === id ? "Star" : "PawPrint")}</button>`).join("")}</div>
+ ${button("newRace:" + Number(last.expert), "Race again", "RefreshCw", "gold")}
+ ${button("home", "Expedition room", "House", "link")}</div>`;
+}
 function advance() {
+  if (racing && race) {
+    if (result(race).over) finishRace();
+    else encounter();
+    return;
+  }
   if (position + 1 >= route.length) {
     started = false;
     save();
@@ -277,6 +332,12 @@ function advance() {
   encounter();
 }
 const families = [
+  [101, 0, 47, 57],
+  [102, 58, 28, 53],
+  [103, 48, 8, 14],
+  [104, 22, 50, 17],
+  [105, 10, 5, 54],
+  [106, 42, 53, 28],
   [65, 66, 75, 88],
   [67, 74, 78, 81, 96, 2, 15],
   [68, 51, 58, 56],
@@ -315,7 +376,7 @@ function distractors(i: number) {
 function encounter(review = false) {
   stopAudio();
   stopSpin();
-  index = route[position];
+  index = racing && race ? race.ids[race.answers.length] : route[position];
   clue = 0;
   guessed = -1;
   peek = false;
@@ -372,17 +433,25 @@ function render() {
       : guessed === index
         ? "You got it!"
         : "Mystery solved!";
-  const buttons = [0, 1, 2]
+  const expert = racing && race?.expert;
+  const buttons = (expert ? [0, 1] : [0, 1, 2])
     .map(
       (i) =>
         `<button class="clue ${i === clue ? "chosen" : ""} ${visited.has(i) ? "read" : ""}" data-do="clue:${i}" aria-pressed="${clue === i}">Clue ${i + 1}</button>`,
     )
     .join("");
-  const next = position + 1 === size ? "Finish expedition" : "Next animal";
+  const next =
+    racing && race
+      ? result(race).over
+        ? "See result"
+        : "Next animal"
+      : position + 1 === size
+        ? "Finish expedition"
+        : "Next animal";
   play.innerHTML = `<div class="location">${icon("MapPin")}${a.place}</div>
  ${peek && !open ? magnifier(index) : ""}
  <div class="panel">
- <div class="counter">${icon(open ? "Check" : "Compass")}${open ? status : "Mystery " + (position + 1) + " of " + size}</div>
+ ${racing && race ? track(race) + `<div class="race-status">${open ? (guessed === index ? "A star for your team!" : "A paw print for the fox!") : (expert ? "Expert · " : "") + "Round " + (race.answers.length + 1)}</div>` : `<div class="counter">${icon(open ? "Check" : "Compass")}${open ? status : "Mystery " + (position + 1) + " of " + size}</div>`}
  <h2>${open ? a.name : a.question}</h2>
  ${
    open
@@ -392,7 +461,7 @@ function render() {
      : `
  <p class="hint">${a.clues[clue]}</p>
  <div class="clues">${buttons}</div>
- <div class="guessbar">${button("guess", guessed < 0 ? "Guess" : "Your pick", "PawPrint", "teal")}${button("reveal", "Reveal", "Eye", "gold")}</div>`
+ <div class="guessbar">${button("guess", guessed < 0 ? "Guess" : "Your pick", "PawPrint", "teal")}${racing ? (guessed >= 0 ? button("reveal", "Lock in", "Check", "gold") : "") : button("reveal", "Reveal", "Eye", "gold")}</div>`
  }
  </div>
  ${!open && guessed >= 0 ? `<div class="selection">${portrait(guessed)}${animals[guessed].name}</div>` : ""}
@@ -400,18 +469,27 @@ function render() {
  ${
    open
      ? `${circle("left", "Turn left", "RotateCcw")}${button("move", "Replay movement", "Footprints", "glass", "Move")}${circle("photo", "Close-up", "Camera")}${circle("right", "Turn right", "RotateCw")}`
-     : button("peek", peek ? "Hide peek" : "Tiny peek", "Binoculars", "glass")
+     : expert
+       ? ""
+       : button("peek", peek ? "Hide peek" : "Tiny peek", "Binoculars", "glass")
  }
  ${recordingButton()}
  </div>`;
 }
 function reveal() {
   if (mode !== "mystery") return;
+  if (racing && race) {
+    if (guessed < 0) {
+      act("guess");
+      return;
+    }
+    race.answers.push(guessed);
+  }
   if (!audio.isHabitat(animals[index].id)) stopAudio();
   mode = "reveal";
   found.add(index);
   save();
-  audio.success();
+  if (!racing || guessed === index) audio.success();
   nav();
   render();
 }
@@ -467,7 +545,7 @@ function act(value: string) {
     case "help":
       pop(
         "How to play",
-        `<p>Start with Clue 1. Let everyone take a guess before trying Clue 2 or Clue 3. Try Tiny peek for a close-up or Guess for three pictures.</p>
+        `<p>Race the Fox as a team. Lock in five correct picks before three misses. Return home to pause a race.</p><p>Start with Clue 1. Let everyone take a guess before trying Clue 2 or Clue 3. Try Tiny peek for a close-up or Guess for three pictures.</p>
  <p>Choose Reveal to meet the animal. Tap the numbered facts and ? for a question. Next animal stays on the trail.</p>
  <p>Drag to turn the globe. Hover over a pin to see the place, then click to visit. Choose Spin the globe for a surprise. Tap Stop spin to cancel. Tap during a flight to skip the journey. At Destinations, choose a region to explore first.</p>
  <p>Keys · 1, 2, 3 for clues, G to guess, R to reveal, N for next. Use the arrows to rotate.</p>
@@ -475,7 +553,29 @@ function act(value: string) {
  ${button("close", "Got it", "Check", "teal")}`,
       );
       break;
+    case "race":
+      raceIntro();
+      break;
+    case "newRace":
+      race = newRace(n === 1);
+      racing = true;
+      encounter();
+      break;
+    case "resumeRace":
+      if (race) {
+        racing = true;
+        if (result(race).over) finishRace();
+        else encounter();
+      }
+      break;
+    case "photoRace":
+      pop(
+        animals[n].name,
+        `<div class="art closeup" style="${portraitStyle(n)}"></div><p>${animals[n].facts[0]}</p>`,
+      );
+      break;
     case "start":
+      racing = false;
       if (started) encounter();
       else begin(freshFirst(itinerary()));
       break;
@@ -495,6 +595,7 @@ function act(value: string) {
       begin([n], false, true);
       break;
     case "clue":
+      if (racing && race?.expert && n === 2) break;
       clue = n;
       visited.add(n);
       render();
@@ -518,11 +619,12 @@ function act(value: string) {
     case "guess":
       pop(
         "Who do you think it is?",
-        `<p>Pick a picture or say your guess out loud.</p><div class="grid">${choices.map((i) => `<button class="stamp" data-do="pick:${i}">${portrait(i)}${animals[i].name}</button>`).join("")}</div>`,
+        `<p>${racing ? "Choose a picture. You can change it before locking in." : "Pick a picture or say your guess out loud."}</p><div class="grid">${choices.map((i) => `<button class="stamp" data-do="pick:${i}">${portrait(i)}${animals[i].name}</button>`).join("")}</div>`,
       );
       break;
     case "pick":
       guessed = n;
+      peek = false;
       render();
       break;
     case "reveal":
