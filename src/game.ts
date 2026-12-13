@@ -191,7 +191,7 @@ function home() {
  <div class="smallnav">${button("map", "Destinations", "Map", "link")}${button("random", "Surprise me", "Compass", "link")}</div>
  </div>
  <div class="globe-label">${button("random", "Spin the globe", "Rotate3d", "plaque", "Spin the globe")}
- <small>Drag and let go for a surprise</small></div>`;
+ <small>Drag to explore · Tap a pin to visit</small></div>`;
 }
 function pop(title: string, content: string) {
   dialog.innerHTML = `<div class="dialoghead"><h2 id="dialogTitle">${title}</h2>${circle("close", "Close", "X")}</div>${content}`;
@@ -459,7 +459,7 @@ function act(value: string) {
         "How to play",
         `<p>Start with Clue 1. Let everyone take a guess before trying Clue 2 or Clue 3. Try Tiny peek for a close-up or Guess for three pictures.</p>
  <p>Choose Reveal to meet the animal. Tap the numbered facts and ? for a question. Next animal stays on the trail.</p>
- <p>Flick the globe for a surprise. Tap Stop spin to cancel. Tap during a flight to skip the journey. At Destinations, choose a region to explore first.</p>
+ <p>Drag to turn the globe. Hover over a pin to see the place, then click to visit. Choose Spin the globe for a surprise. Tap Stop spin to cancel. Tap during a flight to skip the journey. At Destinations, choose a region to explore first.</p>
  <p>Keys · 1, 2, 3 for clues, G to guess, R to reveal, N for next. Use the arrows to rotate.</p>
  <p class="note">Listen plays real recordings on selected stops. The rattlesnake clip is a family example. The bald eagle recording also features coots. The whale calls were recorded in Alaska. Mute silences all sounds. Progress stays on this device.</p>
  ${button("close", "Got it", "Check", "teal")}`,
@@ -581,8 +581,7 @@ document.addEventListener("visibilitychange", () => {
 stage.init((i) => {
   if (mode === "home") {
     stopSpin();
-    if (i < 0) map();
-    else begin([i]);
+    begin([i]);
   }
-}, spin);
+}, stopSpin);
 home();

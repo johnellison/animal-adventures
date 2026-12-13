@@ -53,12 +53,60 @@ let gesture:
       id: number;
       x: number;
       start: number;
-      last: number;
-      time: number;
-      velocity: number;
+      y: number;
+      pin: number;
+      dragged: boolean;
     }
   | undefined;
-let onSelect: (i: number) => void = () => {};
+const tooltip = document.createElement("div");
+tooltip.className = "pin-tip";
+tooltip.hidden = true;
+stage.append(tooltip);
+function hidePin() {
+  tooltip.hidden = true;
+  stage.style.cursor = "";
+}
+const ray = new T.Raycaster();
+function pinAt(e: PointerEvent) {
+  if (
+    !renderer ||
+    active >= 0 ||
+    flight ||
+    glide ||
+    !document.querySelector("#game.home")
+  )
+    return -1;
+  const box = stage.getBoundingClientRect();
+  ray.setFromCamera(
+    new T.Vector2(
+      ((e.clientX - box.left) * 2) / box.width - 1,
+      1 - ((e.clientY - box.top) * 2) / box.height,
+    ),
+    camera,
+  );
+  // Include the globe itself so a pin on the far side cannot be selected.
+  const hit = ray.intersectObjects([globe.earth, ...globe.pins], false)[0];
+  return (hit?.object.userData.stop as number | undefined) ?? -1;
+}
+function hover(e: PointerEvent) {
+  if (e.pointerType === "touch") return;
+  const id = pinAt(e);
+  if (id < 0) {
+    hidePin();
+    return;
+  }
+  const rect = stage.getBoundingClientRect();
+  tooltip.textContent = animals[id].place;
+  tooltip.hidden = false;
+  const half = tooltip.offsetWidth / 2 + 8;
+  tooltip.style.left =
+    Math.max(half, Math.min(window.innerWidth - half, e.clientX)) -
+    rect.left +
+    "px";
+  tooltip.style.top =
+    e.clientY - rect.top + (e.clientY < 100 ? 62 : -17) + "px";
+  stage.style.cursor = "pointer";
+}
 let turns = 0,
   playingMotion = false;
 const rattle = new T.Group();
@@ -294,6 +342,8 @@ function land() {
   show(destination, false);
 }
 export function show(index: number, open: boolean, clue = -1) {
+  hidePin();
+  gesture = undefined;
   const start = departure;
   departure = undefined;
   land();
@@ -394,6 +444,7 @@ export function show(index: number, open: boolean, clue = -1) {
   fallback();
 }
 export function rotate(direction: number) {
+  hidePin();
   goal += direction * 0.65;
 }
 export function replay() {
@@ -450,6 +501,7 @@ let glide:
     }
   | undefined;
 export function cancelSpin() {
+  hidePin();
   glide = undefined;
   globe.mark(-1);
   needsPaint = true;
@@ -484,11 +536,7 @@ export function spinTo(
   };
   globe.mark(id);
 }
-export function init(
-  select: (i: number) => void,
-  fling: (speed: number) => void,
-) {
-  onSelect = select;
+export function init(select: (i: number) => void, stop: () => void) {
   try {
     renderer = new T.WebGLRenderer({
       canvas,
@@ -508,54 +556,45 @@ export function init(
   });
   new ResizeObserver(resize).observe(stage);
   resize();
+  stage.onpointerleave = hidePin;
   stage.onpointerdown = (e) => {
     if (!e.isPrimary || e.button !== 0) return;
-    if (active < 0) cancelSpin();
+    hidePin();
+    const moving = !!glide;
+    if (moving) stop();
+    goal = heading;
     gesture = {
       id: e.pointerId,
       x: e.clientX,
+      y: e.clientY,
       start: heading,
-      last: e.clientX,
-      time: e.timeStamp,
-      velocity: 0,
+      pin: moving ? -1 : pinAt(e),
+      dragged: false,
     };
     stage.setPointerCapture(e.pointerId);
   };
-  stage.onpointermove = (e) => {
-    if (gesture?.id === e.pointerId) {
-      const slope =
-        ((e.clientX - gesture.last) * 5000) /
-        stage.clientWidth /
-        Math.max(10, e.timeStamp - gesture.time);
-      gesture.velocity = 0.32 * gesture.velocity + 0.68 * slope;
-      gesture.time = e.timeStamp;
-      gesture.last = e.clientX;
-      goal = gesture.start + ((e.clientX - gesture.x) * 5) / stage.clientWidth;
+  function move(e: PointerEvent) {
+    if (!gesture || e.pointerId !== gesture.id) return;
+    const dx = e.clientX - gesture.x;
+    if (Math.hypot(dx, e.clientY - gesture.y) > 5) gesture.dragged = true;
+    if (gesture.dragged) {
+      heading = goal = gesture.start + (dx * 5) / stage.clientWidth;
+      needsPaint = true;
     }
+  }
+  stage.onpointermove = (e) => {
+    if (gesture) move(e);
+    else hover(e);
   };
-  stage.onpointercancel = () => {
-    gesture = undefined;
+  stage.onpointercancel = stage.onlostpointercapture = (e) => {
+    if (gesture?.id === e.pointerId) gesture = undefined;
   };
   stage.onpointerup = (e) => {
     if (!gesture || gesture.id !== e.pointerId) return;
-    const delta = e.clientX - gesture.x;
-    if (active < 0 && Math.abs(delta) >= 7) {
-      heading = goal;
-      fling(Math.sign(delta) * Math.max(0.8, Math.abs(gesture.velocity)));
-    } else if (active < 0) {
-      const rect = stage.getBoundingClientRect();
-      const ray = new T.Raycaster();
-      ray.setFromCamera(
-        new T.Vector2(
-          ((e.clientX - rect.left) * 2) / rect.width - 1,
-          1 - (2 * (e.clientY - rect.top)) / rect.height,
-        ),
-        camera,
-      );
-      const hit = ray.intersectObjects([globe.earth, ...globe.pins], false)[0];
-      onSelect(hit?.object.userData.stop ?? -1);
-    }
+    move(e);
+    const { dragged, pin } = gesture;
     gesture = undefined;
+    if (!dragged && pin >= 0 && pinAt(e) === pin) select(pin);
   };
   let last = 0,
     slowFrames = 0;

@@ -1310,3 +1310,20 @@ dialog > .teal {
 .open .orbit .clip {
   border-radius: 36px;
 }
+.pin-tip {
+  position: absolute;
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+  background: #103d3b;
+  color: #fff6da;
+  border: 2px solid #ffda78;
+  border-radius: 14px;
+  box-shadow: 0 4px 12px #03161666;
+  padding: 0.5em 0.85em;
+  font: 600 clamp(16px, 1.35vw, 23px)/1.2 var(--head);
+  white-space: nowrap;
+}
+#stage {
+  user-select: none;
+  -webkit-user-select: none;
+}

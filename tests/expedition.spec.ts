@@ -159,7 +159,9 @@ test("the entire world tour is playable in sequence with no repeated answers", a
   await click(p, "journal");
   await expect(p.locator(".stamp")).toHaveCount(animals.length);
 });
-test("flick globe and select another surprise", async ({ page: p }) => {
+test("drag stops on release and Spin the globe selects a surprise", async ({
+  page: p,
+}) => {
   await p.goto("/");
   await expect(p.locator(".brand")).toBeVisible();
   const box = (await p.locator("#stage").boundingBox())!;
@@ -168,6 +170,9 @@ test("flick globe and select another surprise", async ({ page: p }) => {
   await p.mouse.down();
   await p.mouse.move(box.x + box.width * 0.7, y, { steps: 4 });
   await p.mouse.up();
+  await expect(p.locator(".brand")).toBeVisible();
+  await expect(p.locator("dialog")).toBeHidden();
+  await p.getByRole("button", { name: "Spin the globe" }).click();
   await expect(p.locator(".hint")).toBeVisible({ timeout: 9000 });
   const first = await p.locator(".hint").textContent();
   await click(p, "reveal");
@@ -285,4 +290,35 @@ test("a saved expedition survives the larger deck", async ({ page: p }) => {
   );
   expect(saved.route.sort((a: number, b: number) => a - b)).toEqual(allIds);
   expect(saved.found).toEqual([0, 1]);
+});
+test("only a pin opens an encounter and its hover label names the location", async ({
+  page: p,
+  browserName,
+}) => {
+  await p.goto("/");
+  await expect(p.locator(".brand")).toBeVisible();
+  const box = (await p.locator("#stage").boundingBox())!;
+  await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(p.locator("dialog")).toBeHidden();
+  await expect(p.locator(".brand")).toBeVisible();
+  if (browserName === "chromium")
+    await expect(p.locator("#world")).toBeVisible();
+  if (await p.locator("#world").isVisible()) {
+    // Yellowstone's projected position on the initial tilted desktop globe.
+    const x = box.x + box.width / 2 - box.height * 0.032;
+    const y = box.y + box.height * 0.206;
+    await p.mouse.move(x, y);
+    await expect(p.locator(".pin-tip")).toBeVisible();
+    await expect(p.locator(".pin-tip")).toHaveText("Yellowstone, USA");
+    await p.mouse.down();
+    await p.mouse.move(x + 55, y);
+    await p.mouse.move(x, y);
+    await p.mouse.up();
+    await expect(p.locator(".brand")).toBeVisible();
+    await p.mouse.move(x + 65, y);
+    await expect(p.locator(".pin-tip")).toBeHidden();
+    await p.mouse.click(x, y);
+    await expect(p.locator(".location")).toHaveText("Yellowstone, USA");
+    await expect(p.locator(".pin-tip")).toBeHidden();
+  }
 });
