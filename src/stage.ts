@@ -9,7 +9,13 @@ const stage = document.querySelector<HTMLElement>("#stage")!;
 const still = document.querySelector<HTMLElement>("#still")!;
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 const loader = new GLTFLoader();
-const globe = buildGlobe();
+let needsPaint = true;
+const globe = buildGlobe(() => {
+  needsPaint = true;
+});
+reduce.addEventListener("change", () => {
+  needsPaint = true;
+});
 const scene = new T.Scene();
 const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 50);
 camera.position.z = 7;
@@ -43,7 +49,8 @@ let heading = 0,
   elapsed = 0;
 let gesture: { id: number; x: number; start: number } | undefined;
 let onSelect: (i: number) => void = () => {};
-let turns = 0;
+let turns = 0,
+  playingMotion = false;
 const rattle = new T.Group();
 let returnToIdle: (() => void) | undefined;
 const pool = new Map<
@@ -225,6 +232,7 @@ function fallback() {
   }
 }
 function resize() {
+  needsPaint = true;
   if (!renderer) return;
   const w = stage.clientWidth,
     h = stage.clientHeight;
@@ -245,6 +253,7 @@ function lost() {
   fallback();
 }
 function applyMaterial() {
+  needsPaint = true;
   display.traverse((o) => {
     if (o instanceof T.Mesh) o.material = revealed ? natural.get(o) : shade;
   });
@@ -266,6 +275,7 @@ export function show(index: number, open: boolean, clue = -1) {
     elapsed = 0;
     turns = 0;
     rattle.rotation.z = 0;
+    playingMotion = false;
     returnToIdle?.();
     returnToIdle = undefined;
     loaded = false;
@@ -311,6 +321,7 @@ export function rotate(direction: number) {
 }
 export function replay() {
   elapsed = 0;
+  playingMotion = true;
   if (active === 2) {
     turns = 1;
     return;
@@ -397,6 +408,12 @@ export function init(select: (i: number) => void) {
     if (!renderer) return;
     requestAnimationFrame(draw);
     if (document.hidden || ms - last < 1000 / 45) return;
+    // Reduced motion keeps the last rendered frame until the player acts.
+    if (reduce.matches && !needsPaint && heading === goal && !playingMotion) {
+      last = ms;
+      return;
+    }
+    needsPaint = false;
     const dt = Math.min((ms - last) / 1000, 0.07);
     last = ms;
     // Keep the canvas responsive when screen sharing on a small GPU.
@@ -406,9 +423,11 @@ export function init(select: (i: number) => void) {
       slowFrames = 0;
     }
     elapsed += dt;
+    if (elapsed > 2.5) playingMotion = false;
     const t = reduce.matches ? 0 : elapsed;
     const smooth = reduce.matches ? 1 : 1 - Math.exp(-8 * dt);
-    heading += (goal - heading) * (gesture ? 1 : smooth);
+    heading =
+      reduce.matches || gesture ? goal : heading + (goal - heading) * smooth;
     arrival = Math.max(0, arrival - dt * 0.95);
     flare = Math.max(0, flare - dt * 1.6);
     camera.position.z = 7;
@@ -422,7 +441,7 @@ export function init(select: (i: number) => void) {
       globe.room.rotation.x = 0.14;
     } else {
       zoom += ((revealed ? 1 : detail === 0 ? 0.99 : 0.73) - zoom) * smooth;
-      if (!reduce.matches || (revealed && elapsed < 1.5)) mixer?.update(dt);
+      if (!reduce.matches || playingMotion) mixer?.update(dt);
       display.rotation.y = heading + Math.sin(t * 0.62) * 0.12;
       display.rotation.x = active === 2 ? 0.31 : 0.1;
       display.scale.setScalar(zoom);

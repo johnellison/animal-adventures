@@ -2,6 +2,8 @@ import { defineConfig } from "@playwright/test";
 const local = "http://127.0.0.1:4318";
 export default defineConfig({
   timeout: 60_000,
+  // Avoid competing software WebGL renderers on the shared Linux runner.
+  workers: process.env.CI ? 1 : undefined,
   use: {
     baseURL: process.env.GAME_URL || local,
     viewport: { width: 1280, height: 720 },

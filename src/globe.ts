@@ -1,14 +1,14 @@
 import * as T from "three";
 import { animals } from "./animals";
 export const mapSource = "/atlas.webp";
-export function buildGlobe() {
+export function buildGlobe(onLoad: () => void) {
   const room = new T.Group(),
     spin = new T.Group(),
     tilt = new T.Group();
   tilt.rotation.z = -0.22;
   tilt.add(spin);
   room.add(tilt);
-  const texture = new T.TextureLoader().load(mapSource);
+  const texture = new T.TextureLoader().load(mapSource, onLoad);
   texture.colorSpace = T.SRGBColorSpace;
   texture.anisotropy = 4;
   const earth = new T.Mesh(
