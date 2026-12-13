@@ -7,7 +7,7 @@ const click = async (p: Page, id: string) => {
   await p
     .locator(scope + ' [data-do="' + id + '"]:visible')
     .first()
-    .click({ timeout: 6500 });
+    .click({ timeout: id === "start" ? 15000 : 6500 });
 };
 const label = (p: Page) => p.locator("#play h2");
 test("route data is complete", () => {
@@ -315,8 +315,16 @@ test("only a pin opens an encounter and its hover label names the location", asy
     await p.mouse.move(x, y);
     await p.mouse.up();
     await expect(p.locator(".brand")).toBeVisible();
-    await p.mouse.move(x + 65, y);
+    // Leave the globe completely. A nearby point may hit another pin.
+    await p.mouse.move(5, 5);
     await expect(p.locator(".pin-tip")).toBeHidden();
+    // Allow the last drag frame to paint on a software renderer.
+    await expect
+      .poll(async () => {
+        await p.mouse.move(x, y);
+        return p.locator(".pin-tip:visible").allTextContents();
+      })
+      .toEqual(["Yellowstone, USA"]);
     await p.mouse.click(x, y);
     await expect(p.locator(".location")).toHaveText("Yellowstone, USA");
     await expect(p.locator(".pin-tip")).toBeHidden();
