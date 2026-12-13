@@ -2,13 +2,13 @@
 
 [Play the game](https://wild-atlas-game.vercel.app)
 
-Solve 65 wildlife mysteries. Start in the Americas, meet dinosaurs and explore habitats from the Arctic to the reefs of Indonesia. Each animal has three clues, an illustrated reveal, three facts and a question. Fifteen also have interactive 3D models. Play at your own pace, for one stop or the entire expedition.
+Solve 101 wildlife mysteries. Start in the Americas, meet dinosaurs and explore habitats from the Arctic to the reefs of Indonesia. Each animal has three clues, an illustrated reveal, three facts and a question. Fifteen also have interactive 3D models. Play at your own pace, for one stop or the entire expedition.
 
 ## Play on a call
 
 Share the game tab with sound. Pick **Start expedition**. Let one explorer choose a clue and the other make the first guess, then swap jobs. You decide when the animal appears. Try **Tiny peek** if you get stuck. Open the illustrated close-up or ask the question on the last fact button. **Next animal** moves straight to the next mystery. The journal collects discoveries regardless of your guesses.
 
-Choose a region in **Destinations** or flick the globe to start with a surprise. With reduced motion or without WebGL the surprise opens immediately. Select **Listen** on supported stops to play a field recording. The buttons are silent and mute also silences the discovery chord.
+Choose a region in **Destinations** or flick the globe to start with a surprise. Try **Venom & poison** to compare defences, **Wild sounds** for seven listening challenges or **Bali** to travel around the island. Tap to skip the dive from the globe. With reduced motion or without WebGL the surprise opens immediately. Select **Listen** on supported stops to play a field recording. The buttons are silent and mute also silences the discovery chord.
 
 | Key         | Action                               |
 | ----------- | ------------------------------------ |
@@ -19,7 +19,7 @@ Choose a region in **Destinations** or flick the globe to start with a surprise.
 | N           | Advance after a reveal               |
 | Escape      | Close a dialog or return to the room |
 
-There is no microphone, account, advertising or in-game telemetry. Discoveries and the current stop are stored in this browser when available. The hosting service may keep normal web request logs. The rattlesnake sound illustrates the group. Its species is unconfirmed. The bald eagle recording includes coots. The artwork and models are stylised, and the colours of extinct animals are imaginative.
+There is no microphone, account, advertising or in-game telemetry. Discoveries and the current stop are stored in this browser when available. The hosting service may keep normal web request logs. The rattlesnake sound illustrates the group. Its species is unconfirmed. The bald eagle recording includes coots. The orca and humpback recordings come from Alaska. The artwork and models are stylised, and the colours of extinct animals are imaginative.
 
 ## Run locally
 

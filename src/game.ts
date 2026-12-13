@@ -105,14 +105,19 @@ try {
   found = new Set(allIds.filter((i) => data.found?.includes(i)));
   if (
     Array.isArray(data.route) &&
-    data.route.length === size &&
-    new Set(data.route).size === size &&
+    data.route.length > 0 &&
+    data.route.length <= size &&
+    new Set(data.route).size === data.route.length &&
     data.route.every((i: number) => Number.isInteger(i) && animals[i]) &&
     Number.isInteger(data.position) &&
     data.position >= 0 &&
-    data.position < size
+    data.position < data.route.length
   ) {
-    route = data.route;
+    // Keep a saved trip playable when new cards are appended to the deck.
+    route = [
+      ...data.route,
+      ...itinerary().filter((i) => !data.route.includes(i)),
+    ];
     position = data.position;
     started = true;
   }
@@ -203,10 +208,17 @@ function journal() {
   );
 }
 function map() {
+  // Show the short themed trails alongside the geographic starting points.
+  const stops = [0, 1, 2, 9, 10, 11, 7, 8, 3, 4, 5, 6];
   pop(
     "Where shall we go?",
     `<p>Choose your first stop. Keep playing to explore the rest of the world.</p>
- <div class="places">${regions.map((r, i) => `<button data-do="go:${i}" class="place"><span class="art" style="${tile(r.image % 6)};${r.image >= 6 ? "background-image:url(/places.webp)" : ""}"></span><span>${r.name}<small>${r.ids.filter((n) => found.has(n)).length} of ${r.ids.length} found</small></span>${icon("ChevronRight")}</button>`).join("")}</div>
+ <div class="places">${stops
+   .map((i) => {
+     const r = regions[i];
+     return `<button data-do="go:${i}" class="place"><span class="art" style="${tile(r.image % 6)};${r.image >= 6 ? "background-image:url(/places.webp)" : ""}"></span><span>${r.name}<small>${r.ids.filter((n) => found.has(n)).length} of ${r.ids.length} found</small></span>${icon("ChevronRight")}</button>`;
+   })
+   .join("")}</div>
  ${button("restart", "New world tour", "Earth", "gold")}`,
   );
 }
@@ -265,6 +277,19 @@ function advance() {
   encounter();
 }
 const families = [
+  [65, 66, 75, 88],
+  [67, 74, 78, 81, 96, 2, 15],
+  [68, 51, 58, 56],
+  [69, 76, 77, 23, 35],
+  [70, 8, 14, 55, 48],
+  [71, 72, 84, 85, 79, 61],
+  [73, 3, 24, 25],
+  [80, 64, 86, 45, 40],
+  [82, 97, 11, 6],
+  [83, 87, 1, 59, 60],
+  [89, 90, 91, 92, 93, 32, 29, 31, 34],
+  [94, 95, 98, 99, 5, 56],
+  [100, 43, 55, 52],
   [0, 47, 57, 58],
   [6, 11, 1, 35],
   [2, 15, 25, 23, 35, 44],
@@ -297,6 +322,7 @@ function encounter(review = false) {
   page = 0;
   visited = new Set([0]);
   choices = distractors(index);
+  stage.depart();
   habitat.style.cssText = habitatStyle(index);
   game.className = "field";
   mode = review ? "reveal" : "mystery";
@@ -433,9 +459,9 @@ function act(value: string) {
         "How to play",
         `<p>Start with Clue 1. Let everyone take a guess before trying Clue 2 or Clue 3. Try Tiny peek for a close-up or Guess for three pictures.</p>
  <p>Choose Reveal to meet the animal. Tap the numbered facts and ? for a question. Next animal stays on the trail.</p>
- <p>Flick the globe for a surprise. Tap Stop spin to cancel. At Destinations, choose a region to explore first.</p>
+ <p>Flick the globe for a surprise. Tap Stop spin to cancel. Tap during a flight to skip the journey. At Destinations, choose a region to explore first.</p>
  <p>Keys · 1, 2, 3 for clues, G to guess, R to reveal, N for next. Use the arrows to rotate.</p>
- <p class="note">Listen plays real recordings on selected stops. The rattlesnake clip is a family example. The bald eagle recording also features coots. Mute silences all sounds. Progress stays on this device.</p>
+ <p class="note">Listen plays real recordings on selected stops. The rattlesnake clip is a family example. The bald eagle recording also features coots. The whale calls were recorded in Alaska. Mute silences all sounds. Progress stays on this device.</p>
  ${button("close", "Got it", "Check", "teal")}`,
       );
       break;

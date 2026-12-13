@@ -9,7 +9,7 @@ https://creativecommons.org/publicdomain/zero/1.0/
 
 Wolf and Fox from Ultimate Animated Animal Pack
 https://quaternius.com/packs/ultimateanimatedanimals.html
-Shark and Dolphin from Animated Fish Pack
+Shark, Manta_ray and Dolphin from Animated Fish Pack
 https://quaternius.com/packs/animatedfish.html
 Frog from Easy Enemy Pack
 https://quaternius.com/packs/easyenemy.html
@@ -17,7 +17,7 @@ Triceratops, Trex, Apatosaurus, Stegosaurus, Parasaurolophus and Velociraptor
 from Animated Dinosaur Pack
 https://quaternius.com/packs/animateddinosaurs.html
 
-Additional fish models (Clownfish, Manta_ray and Lionfish)
+Additional fish models (Clownfish and Lionfish)
 https://quaternius.com/packs/cutefish.html
 
 GLB distribution and licence manifest
@@ -38,6 +38,12 @@ Bald eagle and American coots, 0.3–7.3 s, NPS & MSU Acoustic Atlas / Jennifer 
 https://www.nps.gov/yell/learn/photosmultimedia/sounds-goldeneagle.htm
 Rattlesnake (species unspecified), 2–5 s, U.S. Fish and Wildlife Service
 https://commons.wikimedia.org/wiki/File:Rattlesnake.ogg
+
+Glacier Bay National Park & Preserve, National Park Service, Alaska
+Underwater hydrophone recordings, excerpts from the following clips
+Resident Killer Whale Vocalizations, 1–8 s
+Humpback whale feeding call, 18–25 s
+https://www.nps.gov/glba/learn/nature/soundclips.htm
 
 Map geometry by Natural Earth (public domain), via world-atlas.
 https://www.naturalearthdata.com/

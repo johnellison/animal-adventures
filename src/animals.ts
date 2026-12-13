@@ -133,6 +133,12 @@ const sheets = [
   "/deck7.webp",
   "/deck8.webp",
   "/deck9.webp",
+  "/deck10.webp",
+  "/deck11.webp",
+  "/deck12.webp",
+  "/deck13.webp",
+  "/deck14.webp",
+  "/deck15.webp",
 ];
 export function portraitStyle(i: number) {
   if (i < 5) return tile(i);
@@ -150,19 +156,38 @@ export const regions = [
     name: "The Americas",
     image: 0,
     ids: [
-      11, 5, 24, 17, 2, 19, 7, 10, 13, 3, 21, 9, 25, 16, 0, 22, 26, 23, 8, 12,
-      6, 20, 27, 15, 18, 28, 14, 1,
+      11, 5, 24, 17, 2, 71, 19, 65, 7, 10, 73, 13, 3, 21, 68, 9, 25, 16, 0, 72,
+      22, 26, 23, 8, 74, 12, 6, 20, 27, 15, 18, 28, 14, 1, 66, 67, 69, 70, 75,
+      76,
     ],
   },
-  { name: "Prehistoric Earth", image: 4, ids: [32, 29, 31, 33, 4, 34, 30] },
-  { name: "Indonesia", image: 5, ids: [38, 37, 40, 35, 36, 39, 61, 64] },
-  { name: "Australia", image: 11, ids: [44, 41, 46, 43, 45, 42] },
+  {
+    name: "Prehistoric Earth",
+    image: 4,
+    ids: [32, 29, 92, 31, 33, 4, 34, 30, 89, 90, 91, 93, 94],
+  },
+  {
+    name: "Indonesia",
+    image: 5,
+    ids: [38, 37, 78, 82, 40, 35, 36, 39, 61, 64, 87, 88],
+  },
+  { name: "Australia", image: 11, ids: [44, 41, 46, 43, 45, 42, 77, 79, 80] },
   { name: "Frozen North", image: 7, ids: [49, 47, 50, 48, 51, 52] },
-  { name: "Africa", image: 6, ids: [54, 55, 53, 57, 56, 58] },
-  { name: "Ocean giants", image: 9, ids: [59, 60, 62, 63] },
-  { name: "California", image: 10, ids: [17, 18, 1, 22, 63] },
-  { name: "Colorado", image: 0, ids: [10, 6, 30] },
-  { name: "Bali", image: 5, ids: [37, 38, 39, 61] },
+  {
+    name: "Africa",
+    image: 6,
+    ids: [54, 55, 53, 57, 56, 58, 95, 96, 97, 98, 99, 100],
+  },
+  { name: "Ocean explorers", image: 9, ids: [59, 60, 62, 63, 83, 84, 85, 86] },
+  { name: "California", image: 10, ids: [17, 18, 1, 22, 63, 70, 65] },
+  { name: "Colorado", image: 0, ids: [10, 68, 6, 30, 90] },
+  { name: "Bali", image: 5, ids: [37, 38, 39, 61, 78, 87, 88] },
+  {
+    name: "Venom & poison",
+    image: 2,
+    ids: [73, 78, 66, 45, 65, 79, 2, 3, 61, 67, 74, 80, 81, 96, 25, 41, 86, 35],
+  },
+  { name: "Wild sounds", image: 0, ids: [0, 2, 20, 10, 19, 5, 8] },
 ];
 export function shuffle(ids: number[]) {
   const a = ids.slice();
@@ -174,6 +199,9 @@ export function shuffle(ids: number[]) {
 }
 export function itinerary() {
   const route = regions.slice(0, 7).map((r) => r.ids.slice());
+  // Include any species outside the seven main routes, such as the Indian king cobra.
+  const scheduled = new Set(route.flat());
+  route.push(allIds.filter((i) => !scheduled.has(i)));
   const order: number[] = [];
   for (const i of [0, 0, 0, 0, 1, 2, 3, 4, 0, 5, 6, 0, 1, 2])
     order.push(route[i].shift()!);

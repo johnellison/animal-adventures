@@ -174,6 +174,7 @@ export function buildGlobe(onLoad: () => void) {
     }
     spin.add(cloud);
   }
+  const ornaments = spin.children.filter((o) => o !== earth && o !== dotted);
   const destination = new T.Mesh(
     new T.SphereGeometry(0.067, 16, 12),
     new T.MeshBasicMaterial({ color: 0xffdf4e }),
@@ -184,5 +185,15 @@ export function buildGlobe(onLoad: () => void) {
     destination.visible = index >= 0;
     if (index >= 0) destination.position.copy(vec(animals[index].coords, 1.09));
   }
-  return { room, spin, earth, pins, mark };
+  return {
+    room,
+    spin,
+    earth,
+    pins,
+    mark,
+    tilt,
+    ornaments,
+    dotted,
+    destination,
+  };
 }

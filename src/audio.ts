@@ -5,6 +5,8 @@ const recordings: Record<string, string> = {
   eagle: "/audio/bald-eagle.mp3",
   elk: "/audio/elk.mp3",
   bison: "/audio/bison.mp3",
+  orca: "/audio/orca.mp3",
+  humpback: "/audio/humpback.mp3",
 };
 let ctx: AudioContext | undefined;
 let volume: GainNode;

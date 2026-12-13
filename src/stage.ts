@@ -1,6 +1,7 @@
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { animals, portraitStyle } from "./animals";
+import { fly } from "./flight";
 import { scenery } from "./habitat";
 import { mapSource, buildGlobe } from "./globe";
 
@@ -232,6 +233,7 @@ function load(i: number) {
   return pool.get(i)!;
 }
 function fallback() {
+  if (flight) return;
   const needed = active < 0 ? !renderer : !revealed || !renderer || !loaded;
   still.hidden = !needed;
   canvas.hidden = needed;
@@ -265,6 +267,7 @@ function resize() {
 }
 function lost() {
   renderer = undefined;
+  land();
   if (glide) {
     const action = glide;
     cancelSpin();
@@ -278,7 +281,41 @@ function applyMaterial() {
     if (o instanceof T.Mesh) o.material = revealed ? natural.get(o) : shade;
   });
 }
+let flight: ReturnType<typeof fly> | undefined;
+let departure: DOMRect | undefined;
+export function depart() {
+  departure = stage.getBoundingClientRect();
+}
+function land() {
+  if (!flight) return;
+  const destination = flight.to;
+  flight.dispose();
+  flight = undefined;
+  show(destination, false);
+}
 export function show(index: number, open: boolean, clue = -1) {
+  const start = departure;
+  departure = undefined;
+  land();
+  if (
+    start &&
+    start.width &&
+    start.height &&
+    index >= 0 &&
+    !open &&
+    active !== index &&
+    renderer &&
+    !reduce.matches
+  ) {
+    flight = fly(globe, camera, active, index, heading, start);
+    canvas.hidden = false;
+    display.visible = false;
+    habitats.forEach((h) => (h.root.visible = false));
+    resize();
+    flight.step(performance.now());
+    renderer.render(scene, camera);
+    return;
+  }
   const changed = index !== active;
   const entering = !revealed && open;
   active = index;
@@ -464,6 +501,11 @@ export function init(
     lost();
   }
   canvas.addEventListener("webglcontextlost", lost);
+  document.addEventListener("pointerdown", land, true);
+  document.addEventListener("keydown", land, true);
+  reduce.addEventListener("change", () => {
+    if (reduce.matches) land();
+  });
   new ResizeObserver(resize).observe(stage);
   resize();
   stage.onpointerdown = (e) => {
@@ -529,6 +571,12 @@ export function init(
         cancelSpin();
         action.done(action.stop);
       }
+    }
+    if (flight) {
+      last = ms;
+      if (flight.step(ms)) land();
+      else renderer.render(scene, camera);
+      return;
     }
     if (canvas.hidden) return;
     // Reduced motion keeps the last rendered frame until the player acts.

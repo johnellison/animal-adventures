@@ -12,7 +12,7 @@ const click = async (p: Page, id: string) => {
 const label = (p: Page) => p.locator("#play h2");
 test("route data is complete", () => {
   expect(new Set(animals.map((a) => a.id)).size).toBe(animals.length);
-  expect(animals.length).toBeGreaterThanOrEqual(65);
+  expect(animals.length).toBeGreaterThanOrEqual(101);
   expect(itinerary().sort((a, b) => a - b)).toEqual(allIds);
   expect(shuffle(allIds).sort((a, b) => a - b)).toEqual(allIds);
   for (const r of regions) {
@@ -233,4 +233,56 @@ test("unavailable models can be revealed", async ({ page: p }) => {
   await expect(p.locator(".portrait")).toBeVisible();
   await click(p, "next");
   await expect(p.locator(".hint")).toHaveText(animals[29].clues[0]);
+});
+
+test("Bali and Indonesia have complete routes and a skippable globe dive", async ({
+  page: p,
+}) => {
+  const bali = regions[9],
+    indo = regions[2];
+  expect(indo.ids).toHaveLength(12);
+  expect(bali.ids).toHaveLength(7);
+  expect(indo.ids).toEqual(expect.arrayContaining(bali.ids));
+  await p.emulateMedia({ reducedMotion: "no-preference" });
+  await p.setViewportSize({ width: 840, height: 520 });
+  await p.goto("/");
+  await click(p, "map");
+  const webgl = await p.locator("#world").isVisible();
+  const flight = await p.evaluate(() => {
+    document.querySelector<HTMLButtonElement>('[data-do="go:9"]')!.click();
+    return document.querySelector(".route-label")?.textContent;
+  });
+  if (webgl) expect(flight).toContain(animals[bali.ids[0]].place);
+  await p.mouse.click(500, 210);
+  await expect(p.locator(".hint")).toBeVisible();
+  await expect(p.locator("#still")).toHaveText("?");
+  await p.keyboard.press("r");
+  await expect(label(p)).toHaveText("Bali myna");
+  await p.keyboard.press("n");
+  await expect(p.locator(".hint")).toBeVisible({ timeout: 9000 });
+  await expect(p.locator(".location")).toHaveText(animals[bali.ids[1]].place);
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await p.keyboard.press("r");
+  await p.keyboard.press("n");
+  await expect(p.locator(".sky")).toHaveCount(0);
+});
+test("a saved expedition survives the larger deck", async ({ page: p }) => {
+  await p.addInitScript(() =>
+    localStorage.setItem(
+      "wild-atlas-2",
+      JSON.stringify({
+        route: Array.from({ length: 65 }, (_, i) => i),
+        found: [0, 1],
+        position: 2,
+      }),
+    ),
+  );
+  await p.goto("/");
+  await click(p, "start");
+  await expect(p.locator(".hint")).toHaveText(animals[2].clues[0]);
+  const saved = await p.evaluate(() =>
+    JSON.parse(localStorage.getItem("wild-atlas-2")!),
+  );
+  expect(saved.route.sort((a: number, b: number) => a - b)).toEqual(allIds);
+  expect(saved.found).toEqual([0, 1]);
 });
