@@ -6,7 +6,12 @@ let biome = -1;
 function start() {
   if (!ctx) {
     if (!window.AudioContext) return;
-    ctx = new AudioContext();
+    try {
+      ctx = new AudioContext();
+    } catch {
+      sound = false;
+      return;
+    }
     volume = ctx.createGain();
     volume.connect(ctx.destination);
   }

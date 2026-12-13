@@ -44,6 +44,8 @@ let heading = 0,
 let gesture: { id: number; x: number; start: number } | undefined;
 let onSelect: (i: number) => void = () => {};
 let turns = 0;
+const rattle = new T.Group();
+let returnToIdle: (() => void) | undefined;
 const pool = new Map<
   number,
   Promise<{ model: T.Group; clips: T.AnimationClip[]; foot: number }>
@@ -103,15 +105,19 @@ function sidewinder() {
     ellipsoid(0.37 + 0.13 * side, 0.802, 0.648, 0.044, 0.043, 0.049, brown);
     ellipsoid(0.37 + 0.06 * side, 0.73, 0.772, 0.01, 0.014, 0.012, black);
   }
+  rattle.position.set(-0.93, 0.46, -0.07);
+  model.add(rattle);
   for (let k = 0; k < 5; k++)
-    ellipsoid(
-      -0.93 - k * 0.012,
-      0.46 + k * 0.05,
-      -0.07,
-      0.104 - k * 0.014,
-      0.054,
-      0.092 - k * 0.012,
-      k % 2 ? sand : brown,
+    rattle.attach(
+      ellipsoid(
+        -0.93 - k * 0.012,
+        0.46 + k * 0.05,
+        -0.07,
+        0.104 - k * 0.014,
+        0.054,
+        0.092 - k * 0.012,
+        k % 2 ? sand : brown,
+      ),
     );
   return { model, clips: [] as T.AnimationClip[] };
 }
@@ -257,6 +263,9 @@ export function show(index: number, open: boolean, clue = -1) {
     habitats.forEach((h, i) => (h.root.visible = i === index));
     elapsed = 0;
     turns = 0;
+    rattle.rotation.z = 0;
+    returnToIdle?.();
+    returnToIdle = undefined;
     loaded = false;
     mixer?.stopAllAction();
     mixer = undefined;
@@ -313,17 +322,27 @@ export function replay() {
         clips.find((c) => /walk$|jump$/i.test(c.name)) ||
         clips.find((c) => /swim$/i.test(c.name));
       if (!walk) return;
+      returnToIdle?.();
       playing.stopAllAction();
       const a = playing.clipAction(walk).reset().setLoop(T.LoopOnce, 1);
       a.clampWhenFinished = true;
       a.play();
-      playing.addEventListener("finished", function end(e) {
-        if (e.action !== a) return;
+      function end() {
         playing.removeEventListener("finished", end);
+        returnToIdle = undefined;
         playing.stopAllAction();
         const idle = clips.find((c) => /idle$|swim$/i.test(c.name));
-        if (idle) playing.clipAction(idle).reset().play();
-      });
+        if (idle) {
+          const action = playing
+            .clipAction(idle)
+            .reset()
+            .setLoop(T.LoopRepeat, Infinity);
+          action.clampWhenFinished = false;
+          action.play();
+        }
+      }
+      returnToIdle = end;
+      playing.addEventListener("finished", end);
     });
   }
 }
@@ -370,13 +389,20 @@ export function init(select: (i: number) => void) {
     }
     gesture = undefined;
   };
-  let last = 0;
+  let last = 0,
+    slowFrames = 0;
   function draw(ms: number) {
     if (!renderer) return;
     requestAnimationFrame(draw);
     if (document.hidden || ms - last < 1000 / 45) return;
     const dt = Math.min((ms - last) / 1000, 0.07);
     last = ms;
+    // Keep the canvas responsive when screen sharing on a small GPU.
+    slowFrames = dt > 0.04 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
+    if (slowFrames >= 18 && renderer.getPixelRatio() > 0.85) {
+      renderer.setPixelRatio(Math.max(0.85, renderer.getPixelRatio() * 0.76));
+      slowFrames = 0;
+    }
     elapsed += dt;
     const t = reduce.matches ? 0 : elapsed;
     const smooth = reduce.matches ? 1 : 1 - Math.exp(-8 * dt);
@@ -404,10 +430,12 @@ export function init(select: (i: number) => void) {
       if (active === 2) {
         display.scale.y *= 1 + 0.025 * Math.sin(t * 2.3);
         if (turns) {
-          display.position.x = 0.21 * Math.sin(elapsed * 4);
+          rattle.rotation.z = 0.31 * Math.sin(elapsed * 76);
+          display.position.x = 0.05 * Math.sin(elapsed * 4);
           display.rotation.y += 0.35 * Math.sin(elapsed * 4);
           if (elapsed > Math.PI / 2) {
             turns = 0;
+            rattle.rotation.z = 0;
             display.position.x = 0;
           }
         }

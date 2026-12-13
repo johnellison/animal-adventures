@@ -1145,3 +1145,103 @@ dialog > .teal {
     margin: 6px auto 0;
   }
 }
+@media (max-aspect-ratio: 1/1) {
+  #game.field {
+    background: #0c3231;
+  }
+  .field #habitat {
+    bottom: 36%;
+  }
+  .field #habitat:after {
+    background: linear-gradient(
+      #0c232b55,
+      transparent 40%,
+      transparent 62%,
+      #0c3231
+    );
+  }
+}
+@media (orientation: portrait) and (max-height: 665px) {
+  #game {
+    min-height: 550px;
+  }
+  header {
+    top: 7px;
+    left: 3%;
+    right: 3%;
+  }
+  .journal,
+  .round {
+    min-height: 40px;
+  }
+  .round {
+    width: 40px;
+  }
+  .brand {
+    top: 76%;
+  }
+  .brand .main {
+    font-size: 20px;
+  }
+  .smallnav {
+    margin-top: 10px;
+  }
+  .smallnav .link {
+    font-size: 15px;
+    padding: 0.5em;
+  }
+  .brand p {
+    margin: 0.8em 0;
+  }
+  .plaque {
+    font-size: 16px;
+    min-height: 40px;
+  }
+  .panel {
+    width: 96%;
+    top: auto;
+    bottom: 1.8%;
+    transform: translateX(-50%);
+    font-size: 14px;
+    padding: 12px 15px 15px;
+  }
+  .panel h2 {
+    font-size: 22px;
+  }
+  .tabs,
+  .clues,
+  .guessbar,
+  .forward {
+    margin-top: 6px;
+  }
+  .clue {
+    padding: 5px 0;
+  }
+  .orbit,
+  .mysterytag {
+    top: 40%;
+  }
+  .orbit button,
+  .orbit .round {
+    min-height: 38px;
+  }
+  .orbit .round {
+    width: 38px;
+  }
+  .location {
+    font-size: 14px;
+  }
+  .field #stage {
+    top: 29%;
+    height: 29%;
+  }
+  .ending {
+    padding: 2vh 4vw;
+  }
+  .row {
+    gap: 4px;
+  }
+  .row .art {
+    flex: 1;
+  }
+}
