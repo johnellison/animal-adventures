@@ -1,0 +1,29 @@
+---
+import '@fontsource/fredoka/latin-600.css'
+import '@fontsource/fredoka/latin-700.css'
+import '@fontsource/nunito/latin-800.css'
+import '../style.css'
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<meta name="theme-color" content="#102f36"/>
+<meta name="description" content="Follow clues across the Americas, guess five mystery animals and build a wildlife field journal. A free 3D adventure for young explorers."/>
+<title>Wild Atlas · A wildlife guessing game</title>
+<link rel="icon" href="/paw.svg"/>
+<link rel="preload" as="image" href="/room.webp"/>
+</head>
+<body>
+<main id="game">
+ <div id="habitat" aria-hidden="true"></div>
+ <div id="stage" aria-hidden="true"><canvas id="world"></canvas><div id="still"></div></div>
+ <header></header>
+ <section id="play" aria-live="polite"></section>
+ <noscript>Turn on JavaScript to explore Wild Atlas.</noscript>
+</main>
+<dialog aria-labelledby="dialogTitle"></dialog>
+<script>import '../game'</script>
+</body>
+</html>
