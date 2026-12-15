@@ -225,3 +225,17 @@ svg {
     transition: none;
   }
 }
+@media (orientation: portrait) and (max-height: 620px) {
+  .standalone .dash-title {
+    top: max(76px, calc(env(safe-area-inset-top) + 56px));
+  }
+  .standalone .dash-title h2 {
+    font-size: min(15vw, 9vh);
+  }
+}
+@media (orientation: landscape) and (max-width: 639px) {
+  .standalone .dash-top [data-dash="setup"] {
+    font-size: 14px;
+    padding-inline: 10px;
+  }
+}
