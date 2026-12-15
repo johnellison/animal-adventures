@@ -64,6 +64,23 @@ export function openDash(
   let view = "",
     busy = false;
   let menu = false;
+  const marks = ["●", "▲", "◆"];
+  const tag = (i: number) => marks[i] + " " + racers[i].name;
+  const soundButton = () =>
+    `<button class="glass round" aria-label="Sound" data-dash="sound" aria-pressed="${audio.sound}">${soundIcon()}</button>`;
+  function invite() {
+    if (
+      !loaded ||
+      network ||
+      busy ||
+      mode !== "ready" ||
+      !location.hash.startsWith("#join=")
+    )
+      return;
+    const code = location.hash.slice(6).toUpperCase();
+    history.replaceState(null, "", location.pathname + location.search);
+    if (/^[A-Z2-9]{8}$/.test(code)) onlineMenu(code);
+  }
   let mode: "ready" | "run" | "paused" | "end" = "ready";
   let loaded = false,
     revision = 0,
@@ -74,6 +91,15 @@ export function openDash(
   } catch {}
   const events = new AbortController();
   const options = { signal: events.signal };
+  window.addEventListener("hashchange", invite, options);
+  window.addEventListener("pagehide", () => network?.stop(), options);
+  window.addEventListener(
+    "pageshow",
+    (e) => {
+      if (e.persisted && network) location.reload();
+    },
+    options,
+  );
   const find = (q: string) => panel.querySelector<HTMLElement>(q)!;
   const home =
     `<button class="glass round" aria-label="${standalone ? "Dino Dash menu" : "Expedition room"}" data-dash="home">` +
@@ -94,6 +120,8 @@ export function openDash(
     exit();
   }
   function error() {
+    network?.stop();
+    network = undefined;
     loaded = false;
     mode = "ready";
     revision++;
@@ -113,7 +141,7 @@ export function openDash(
       location.protocol === "file:"
         ? ""
         : `<button class="teal party" data-dash="online" disabled>${standalone ? icon(Users) : ""}Play together</button>`;
-    const level = `<button class="glass" data-dash="level" aria-pressed="${c.expert}">${c.expert ? "Expert" : "Easy"}</button>`;
+    const level = `<button class="glass" data-dash="level" aria-pressed="${c.expert}">${standalone ? "Solo · " + (c.expert ? "Expert" : "Family") : c.expert ? "Expert" : "Easy"}</button>`;
     panel.innerHTML =
       (standalone
         ? `<div class="dash-top">${level}<button class="glass round" aria-label="Sound" aria-pressed="${audio.sound}" data-dash="sound">${soundIcon()}</button></div>`
@@ -143,11 +171,7 @@ export function openDash(
         if (party) party.disabled = false;
         button.innerHTML =
           icon(Flag) + (standalone ? "Race solo" : "Start race");
-        if (location.hash.startsWith("#join=") && !menu) {
-          const code = location.hash.slice(6).toUpperCase();
-          history.replaceState(null, "", location.pathname + location.search);
-          if (/^[A-Z2-9]{8}$/.test(code)) onlineMenu(code);
-        }
+        invite();
       })
       .catch(() => {
         if (!closed && revision === ticket) error();
@@ -170,12 +194,13 @@ export function openDash(
     mode = "run";
     panel.innerHTML =
       top(
-        `<div class="dash-stats glass"><span class="star-score">${icon(Star)}<b></b></span>
+        (standalone ? soundButton() : "") +
+          `<div class="dash-stats glass"><span class="star-score">${icon(Star)}<b></b></span>
       <div class="dash-course"><div><span class="height"></span><span class="lead"></span></div>
       <div class="dash-track"><i></i><i></i>${others?.length === 2 ? "<i></i>" : ""}</div></div>${mountainIcon}</div>` +
           (network ? '<span class="live-label">Live</span>' : pause),
       ) +
-      '<div class="race-scores"></div><div class="arrival"></div>' +
+      '<div class="race-scores"></div><div class="arrival"></div><div class="recovery" role="status"></div>' +
       `<div class="dash-bottom"><span class="dash-tip"></span><button data-dash="jump" class="gold">${icon(ArrowUp)} Jump</button></div>`;
     stats();
   }
@@ -264,6 +289,24 @@ export function openDash(
     if (network) {
       const live = find(".live-label");
       const clock = network.snapshot()!;
+      const recovery = find(".recovery");
+      const status = clock.lost
+        ? "lost"
+        : clock.late
+          ? "late"
+          : clock.missed
+            ? "missed"
+            : "";
+      if (recovery.dataset.state !== status) {
+        recovery.dataset.state = status;
+        recovery.innerHTML = clock.lost
+          ? 'Reconnecting… <button data-dash="rejoin" class="teal">Rejoin</button> <button data-dash="home" class="link">Exit</button>'
+          : clock.late
+            ? "Reconnecting…"
+            : clock.missed
+              ? "Tap missed · Try again"
+              : "";
+      }
       const badge = clock.late
         ? "Sync…"
         : Math.max(0, Math.ceil((timeout - clock.ms) / 1000)) + "s";
@@ -274,7 +317,7 @@ export function openDash(
           '<div class="summit-badge">' +
           icon(Trophy) +
           " Summit! · " +
-          c.seconds.toFixed(2) +
+          c.seconds.toFixed(1) +
           "s</div>";
     }
   }
@@ -311,6 +354,7 @@ export function openDash(
     if (status) status.textContent = text;
   }
   function onlineMenu(code = previousCode()) {
+    const createRoom = `<button class="${code ? "link" : "gold"}" data-dash="create">${code ? "Start a new room" : "Create room"}</button>`;
     menu = true;
     mode = "ready";
     view = "";
@@ -319,12 +363,12 @@ export function openDash(
       top() +
       `<div class="dash-sheet lobby"><h2>Play together</h2>
       <p>2–3 players · One screen each</p>
-      <button class="gold" data-dash="create">Create room</button>
-      <p>Or join with a private code</p>
-      <div class="enter-code"><input autocomplete="off" aria-label="Room code" maxlength="10" placeholder="Room code" spellcheck="false">
-      <button class="teal" data-dash="join">Join</button></div>
+      ${code ? "" : createRoom}
+      <p>${code ? "Your private race" : "Or join with a private code"}</p>
+      <div class="enter-code"><input autocomplete="off" aria-label="Room code" maxlength="24" autocapitalize="characters" placeholder="Room code" spellcheck="false">
+      <button class="${code ? "gold" : "teal"}" data-dash="join">${code && code === previousCode() ? "Rejoin" : "Join"}</button></div>
       <small class="room-status" role="status">Use a dinosaur instead of your name.</small>
-      <button class="link" data-dash="reset">Back to Dino Dash</button></div>`;
+      ${code ? createRoom : ""}<button class="link" data-dash="reset">Back to Dino Dash</button></div>`;
     (find("input") as HTMLInputElement).value = code;
   }
   function disconnect() {
@@ -341,7 +385,7 @@ export function openDash(
       ? ""
       : (find("input") as HTMLInputElement).value
           .toUpperCase()
-          .replace(/[ -]/g, "");
+          .replace(/[\s-]/g, "");
     if (!create && !/^[A-HJ-NP-Z2-9]{8}$/.test(code)) {
       message("Enter the eight letters or numbers.");
       return;
@@ -381,12 +425,12 @@ export function openDash(
       if (ticket === revision) busy = false;
     }
   }
-  async function request(op: string, choice?: number) {
+  async function request(op: string, choice?: number, accept = false) {
     if (!network || busy) return;
     busy = true;
     message("Connecting…");
     try {
-      await network.call(op, undefined, choice);
+      await network.call(op, undefined, choice, accept);
       view = "";
     } catch (e) {
       message(e instanceof Error ? e.message : "Please retry.");
@@ -402,11 +446,18 @@ export function openDash(
       void world!.choose(selected);
       revision++;
     }
-    const closeButton = `<button class="link" data-dash="reset">${r.host ? "Close room" : "Leave room"}</button>`;
+    const takeOver =
+      !r.host && r.players.some((p) => p.host && p.away)
+        ? '<button class="teal" data-dash="host">Take host role</button>'
+        : "";
+    const closeButton =
+      takeOver + `<button class="link" data-dash="home">Leave room</button>`;
+    const presence =
+      r.players.map((p) => Number(p.away)).join("") + r.late + r.lost;
     if (!r.start) {
       mode = "ready";
       others = undefined;
-      const key = "lobby" + r.version + r.late;
+      const key = "lobby" + r.version + presence;
       if (view === key) return;
       view = key;
       c = newClimb(false, selected, r.course);
@@ -419,31 +470,32 @@ export function openDash(
             const state =
               i === r.me
                 ? "You"
-                : i === swap?.dino
+                : r.players.some((p) => p.dino === i && p.wish === r.me)
                   ? "Accept swap"
                   : i === myself.wish
                     ? "Requested"
                     : taken
                       ? "Ask to swap"
                       : "Choose";
-            return `<button data-dash="choose" data-dino="${i}" aria-pressed="${i === r.me}">${name(i)}<small>${state}</small></button>`;
+            return `<button data-dash="choose" data-accept="${state === "Accept swap"}" data-dino="${i}" aria-pressed="${i === r.me}"><b>${tag(i)}</b><small>${state}</small></button>`;
           })
           .join("") +
         "</div>";
-      const all = r.players.length > 1 && r.players.every((p) => p.ready);
+      const all =
+        r.players.length > 1 && r.players.every((p) => p.ready && !p.away);
       const action = !myself.ready
         ? '<button class="gold" data-dash="ready">I’m ready</button>'
         : r.host && all
           ? '<button class="gold" data-dash="launch">Start together</button>'
-          : "";
+          : '<button class="glass" data-dash="unready">Change pick</button>';
       panel.innerHTML =
         top() +
         `<div class="dash-sheet lobby"><h2>Race room</h2>
       <div class="room-code">${r.code.slice(0, 4)} ${r.code.slice(4)}</div>
       <button class="glass invite" data-dash="copy">Copy invite link</button>
       ${picker}
-      <div class="seats">${r.players.map((p) => `<div><b>${name(p.dino)}${p.dino === r.me ? " · You" : ""}</b><span>${p.ready ? "Ready ✓" : "Joined"}</span></div>`).join("")}</div>
-      ${action}
+      <div class="seats">${r.players.map((p) => `<div><b>${tag(p.dino)}${p.dino === r.me ? " · You" : ""}</b><span>${p.host ? "Host · " : ""}${p.away ? "Away" : p.ready ? "Ready ✓" : "Joined"}</span>${r.host && p.away ? `<button class="link" data-dash="release" data-dino="${p.dino}">Free seat</button>` : ""}</div>`).join("")}</div>
+      ${r.lost ? '<button class="teal" data-dash="rejoin">Rejoin</button>' : action}
       <small class="room-status" role="status">${r.late ? "Reconnecting…" : swap ? name(swap.dino) + " wants to swap with you." : myself.wish !== undefined ? "Waiting for a swap. Tap your dinosaur to cancel." : !myself.ready ? "Your dinosaur runs in the front lane." : r.players.length < 2 ? "Share the code with your racers." : !all ? "Waiting for everyone to be ready…" : r.host ? "All ready!" : "Waiting for the host…"}</small>
       ${closeButton}</div>`;
       return;
@@ -462,31 +514,26 @@ export function openDash(
     );
     c = results.find((p) => p.dino === r.me)!;
     others = results.filter((p) => p !== c);
-    const done =
-      results.every((p) => p.done) &&
-      r.ms > Math.max(...results.map((p) => p.seconds)) * 1000 + 900;
-    if ((done || r.ms > timeout + 900) && !r.late) {
-      const key = "result" + r.version;
+    if (r.final) {
+      const key = "result" + r.version + presence;
       if (view === key) return;
       view = key;
       mode = "end";
-      results.sort(
-        (a, b) =>
-          Number(b.done) - Number(a.done) ||
-          a.seconds - b.seconds ||
-          b.distance - a.distance,
-      );
-      const won = c.done && c.seconds === results[0].seconds;
-      const tie =
-        results.filter((p) => p.done && p.seconds === results[0].seconds)
-          .length > 1;
+      const winners = r.final.filter((row) => row.place === 1);
+      const headline = !winners.length
+        ? "Time’s up!"
+        : winners.length > 1
+          ? "It’s a tie!"
+          : winners[0].dino === r.me
+            ? "You win!"
+            : name(winners[0].dino) + " wins!";
       panel.innerHTML =
         top() +
         (!c.done ? confetti : "") +
-        `<div class="dash-sheet lobby dash-result">${icon(Trophy)}<h2>${tie ? "It’s a tie!" : won ? "You win!" : results[0].done ? name(results[0].dino) + " wins!" : "Time’s up!"}</h2>
-        <div class="seats">${results.map((p) => `<div><b>${name(p.dino)}${p === c ? " · You" : ""}</b><span>${p.done ? p.seconds.toFixed(2) + "s" : Math.floor((p.distance / finish) * 100) + "%"} · ★ ${p.stars}</span></div>`).join("")}</div>
+        `<div class="dash-sheet lobby dash-result">${icon(Trophy)}<h2>${headline}</h2>
+        <div class="seats">${r.final.map((row) => `<div><b>${tag(row.dino)}${row.dino === r.me ? " · You" : ""}</b><span>${row.place ? (row.ticks / 10).toFixed(1) + "s" : row.progress + "% · " + (r.players.find((p) => p.dino === row.dino)?.left ? "Left" : "Time up")} · ★ ${row.stars}</span></div>`).join("")}</div>
         ${r.host ? '<button class="gold" data-dash="rematch">Race again</button>' : "<p>Waiting for the host</p>"}
-        <small class="room-status" role="status"></small>${closeButton}</div>`;
+        <small class="room-status" role="status">${r.late ? "Reconnecting…" : ""}</small>${closeButton}</div>`;
       return;
     }
     if (view !== "racing") {
@@ -536,15 +583,7 @@ export function openDash(
           target.setAttribute("aria-pressed", String(audio.sound));
           break;
         case "home":
-          if (
-            network &&
-            !window.confirm(
-              network.snapshot()?.host
-                ? "Close this room for everyone?"
-                : "Leave the race?",
-            )
-          )
-            return;
+          if (network && !window.confirm("Leave the race?")) return;
           disconnect();
           if (standalone && loaded) ready();
           else leave();
@@ -559,7 +598,24 @@ export function openDash(
           void enter(false);
           break;
         case "choose":
-          void request("choose", Number(target.dataset.dino));
+          void request(
+            "choose",
+            Number(target.dataset.dino),
+            target.dataset.accept === "true",
+          );
+          break;
+        case "unready":
+          void request("choose", selected);
+          break;
+        case "host":
+          void request("host");
+          break;
+        case "release":
+          if (confirm("Free this away seat?"))
+            void request("release", Number(target.dataset.dino));
+          break;
+        case "rejoin":
+          location.reload();
           break;
         case "ready":
           void request("ready");

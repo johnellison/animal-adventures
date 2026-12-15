@@ -1,4 +1,4 @@
-import type { Entrant } from "./climb";
+import { timeout, type Entrant, type Score } from "./climb";
 
 export type Room = {
   code: string;
@@ -9,78 +9,110 @@ export type Room = {
   me: number;
   host: boolean;
   players: Entrant[];
+  final?: Score[];
 };
-const keyName = "wild-atlas-race-seat";
-export function previousCode() {
+const keyName = "dash-seat-v3";
+let memory = "";
+function readSeat() {
   try {
-    return sessionStorage.getItem(keyName)?.split(":")[0] ?? "";
+    return localStorage.getItem(keyName) || memory;
   } catch {
-    return "";
+    return memory;
   }
 }
+function remember(value: string) {
+  memory = value;
+  try {
+    if (value) localStorage.setItem(keyName, value);
+    else localStorage.removeItem(keyName);
+  } catch {
+    /* This tab can still race. */
+  }
+}
+export function previousCode() {
+  const [code, , expires] = readSeat().split(":");
+  return Number(expires) > Date.now() ? code : "";
+}
+class RoomFailure extends Error {}
 export function connectRoom(
   code: string,
   dino: number,
   notify: (message: string, fatal: boolean) => void,
 ) {
-  let key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (v) =>
-    v.toString(16).padStart(2, "0"),
-  ).join("");
-  try {
-    const [saved, token] = (sessionStorage.getItem(keyName) ?? "").split(":");
-    if (saved === code && token) key = token;
-  } catch {}
+  const saved = previousCode();
+  const key =
+    (code && saved === code && readSeat().split(":")[1]) ||
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), (v) =>
+      v.toString(16).padStart(2, "0"),
+    ).join("");
   let room: Room | undefined,
     closed = false,
     timer = 0,
     offset = 0,
     best = Infinity,
-    lastSync = 0;
+    lastSync = 0,
+    lastMove = -Infinity,
+    missedUntil = 0;
+  let unlock: (() => void) | undefined;
   const pending = new Set<number>();
-  function elapsed() {
-    return Math.floor(Date.now() + offset - (room?.start ?? 0));
-  }
-  async function call(op: string, at?: number, choice = dino) {
+  const elapsed = () => Math.floor(Date.now() + offset - (room?.start ?? 0));
+  const forget = () => {
+    if (readSeat().startsWith(code + ":" + key + ":")) remember("");
+  };
+  const save = () => remember(code + ":" + key + ":" + (Date.now() + 5400000));
+  async function call(op: string, at?: number, choice = dino, accept = false) {
     const start = Date.now();
-    const response = await fetch("/api/room", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        rules: 2,
-        op,
-        code,
-        key,
-        dino: choice,
-        round: room?.round,
-        at,
-      }),
-      cache: "no-store",
-      signal: AbortSignal.timeout(9000),
-    });
-    const data = await response.json();
+    let data;
+    try {
+      const response = await fetch("/api/room", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rules: 3,
+          op,
+          code,
+          key,
+          dino: choice,
+          round: room?.round,
+          at,
+          accept,
+        }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(op === "jump" ? 1350 : 6500),
+      });
+      data = await response.json();
+      if (!response.ok && response.status === 400)
+        throw new RoomFailure(data.error);
+      if (!response.ok) throw new Error();
+    } catch (e) {
+      if (e instanceof RoomFailure) throw e;
+      throw new Error("Can’t connect. Check your signal and try again.");
+    }
+    if (op === "leave") {
+      forget();
+      return;
+    }
+    if (closed || (room && data.version < room.version)) return;
     const end = Date.now();
-    if (!response.ok) throw new Error(data.error || "Unable to connect.");
-    if (closed) return;
-    // Estimate clock skew using the shortest network round trip, excluding
-    // storage time on the server. Freeze it once the countdown ends.
+    if (room && room.round !== data.round) {
+      pending.clear();
+      best = Infinity;
+      lastMove = -Infinity;
+      missedUntil = 0;
+    }
     const network = end - start - (data.now - data.received);
     if (network < best && (!room?.start || elapsed() < 0)) {
       best = network;
-      offset = (data.received - start + (data.now - end)) / 2;
+      offset = (data.received - start + data.now - end) / 2;
     }
-    if (!room || data.version >= room.version) {
-      if (room && room.round !== data.round) {
-        pending.clear();
-        best = Infinity;
-      }
-      room = data;
-      code = data.code;
-    }
+    room = data;
+    code = data.code;
     lastSync = end;
   }
   function stop() {
     closed = true;
     window.clearTimeout(timer);
+    unlock?.();
   }
   async function poll() {
     if (closed || !room) return;
@@ -88,67 +120,110 @@ export function connectRoom(
       await call("sync");
     } catch (e) {
       if (closed) return;
-      if (e instanceof Error && e.message.includes("Room not found")) {
+      if (e instanceof RoomFailure && /not found|version/.test(e.message)) {
+        forget();
         stop();
         notify("Room closed. Ask for a new code.", true);
         return;
       }
     }
     if (!closed)
-      timer = window.setTimeout(
-        poll,
-        room.start && elapsed() < 53000 ? 200 : 850,
-      );
+      timer = window.setTimeout(poll, room.start && !room.final ? 200 : 850);
   }
   async function open() {
-    await call(code ? "join" : "create");
-    if (closed || !room) return;
+    // One active driver per browser profile, including duplicated tabs.
+    if (navigator.locks)
+      await new Promise<void>((resolve, reject) => {
+        void navigator.locks
+          .request(keyName, { ifAvailable: true }, (lock) => {
+            if (!lock) {
+              reject(
+                new Error("Already playing here. Return to your race tab."),
+              );
+              return;
+            }
+            return new Promise<void>((release) => {
+              unlock = release;
+              resolve();
+            });
+          })
+          .catch(reject);
+      });
     try {
-      sessionStorage.setItem(keyName, code + ":" + key);
-    } catch {}
-    timer = window.setTimeout(poll, 400);
+      // Persist before joining so a lost response cannot strand this seat.
+      if (code) save();
+      await call(code ? "join" : "create");
+      if (closed || !room) return;
+      save();
+      timer = window.setTimeout(poll, 400);
+    } catch (e) {
+      if (e instanceof RoomFailure) forget();
+      stop();
+      throw e;
+    }
   }
   async function move() {
-    const at = elapsed();
-    if (!room?.start || at < 0 || at >= 53000) return;
+    const at = elapsed(),
+      round = room?.round;
+    if (
+      !room?.start ||
+      room.final ||
+      at < 0 ||
+      at >= timeout ||
+      at - lastMove < 160
+    )
+      return;
+    lastMove = at;
     pending.add(at);
     try {
-      await call("jump", at);
-    } catch {
-      if (!closed && elapsed() - at < 2300)
+      for (
+        let retry = 0;
+        retry < 3 && !closed && room.round === round && elapsed() - at < 1950;
+        retry++
+      ) {
         try {
           await call("jump", at);
+          break;
         } catch {
-          /* next poll reconciles */
+          await new Promise((resolve) =>
+            setTimeout(resolve, 230 * (retry + 1)),
+          );
         }
+      }
     } finally {
-      pending.delete(at);
+      if (!closed && room.round === round) {
+        pending.delete(at);
+        if (!room.players.find((p) => p.dino === room!.me)?.jumps.includes(at))
+          missedUntil = Date.now() + 2000;
+      }
     }
   }
   function snapshot() {
     if (!room) return;
-    const players = room.players.map((p) => {
-      if (p.dino !== room!.me || !pending.size) return p;
-      return {
-        ...p,
-        jumps: [...new Set([...p.jumps, ...pending])].sort((a, b) => a - b),
-      };
-    });
+    const players = room.players.map((p) =>
+      p.dino !== room!.me || !pending.size || room!.final
+        ? p
+        : {
+            ...p,
+            jumps: [...new Set([...p.jumps, ...pending])].sort((a, b) => a - b),
+          },
+    );
     return {
       ...room,
       players,
       ms: elapsed(),
-      late: Date.now() - lastSync > 5500,
+      late: Date.now() - lastSync > 4200,
+      lost: Date.now() - lastSync > 12000,
+      missed: Date.now() < missedUntil,
     };
   }
   function close() {
+    if (closed) return;
     stop();
-    if (room) {
-      try {
-        sessionStorage.removeItem(keyName);
-      } catch {}
-      void call("leave").catch(() => {});
-    }
+    if (room)
+      void call("leave").catch(() => {
+        /* Retain the seat for recovery. */
+      });
   }
-  return { open, move, snapshot, close, call };
+  return { open, move, snapshot, close, call, stop };
 }

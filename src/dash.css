@@ -572,3 +572,40 @@
     padding: 5px 7px;
   }
 }
+.dino-options button {
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+.lobby .link,
+.lobby .invite {
+  min-height: 44px;
+}
+.recovery:not(:empty) {
+  position: absolute;
+  bottom: 25%;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 22px;
+  padding: 8px 14px;
+  background: #103c45;
+  white-space: nowrap;
+  z-index: 4;
+}
+.dash-top:has(.dash-stats) {
+  gap: 6px;
+}
+.dash-top:has(.dash-stats) .dash-stats {
+  margin: auto;
+}
+@media (max-width: 410px) {
+  .standalone .dash-course {
+    width: 22vw;
+  }
+  .standalone .dash-stats {
+    font-size: 14px;
+  }
+  .standalone .dash-top:has(.dash-stats) {
+    gap: 2px;
+  }
+}

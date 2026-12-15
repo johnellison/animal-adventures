@@ -1,5 +1,9 @@
 import { createHash, randomInt } from "node:crypto";
 
+import { score, timeout } from "../src/rules.mjs";
+
+const heartbeat = 12000,
+  absent = 40000;
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const lifetime = 90 * 60 * 1000;
 const newCode = () =>
@@ -23,7 +27,7 @@ export async function update(store, request, now = Date.now()) {
   );
   if (op === "create" || op === "join")
     requireValue(
-      request.rules === 2,
+      request.rules === 2 || request.rules === 3,
       "Refresh Wild Atlas for the dragon race.",
     );
   const id = createHash("sha256").update(key).digest("hex");
@@ -39,6 +43,7 @@ export async function update(store, request, now = Date.now()) {
       op === "create"
         ? {
             created: now,
+            rules: request.rules,
             course: randomInt(1000000),
             version: 0,
             round: 1,
@@ -53,6 +58,11 @@ export async function update(store, request, now = Date.now()) {
         room.course !== undefined,
         "Ask the host to refresh and create a new room.",
       );
+    const modern = room.rules === 3;
+    requireValue(
+      modern === (request.rules === 3),
+      "Different race version. Refresh and make a new room.",
+    );
     const players = room.players;
     let me = players.find((p) => p.id === id);
     let changed = false;
@@ -71,6 +81,7 @@ export async function update(store, request, now = Date.now()) {
         );
         me = {
           id,
+          seen: now,
           dino: available.includes(dino) ? dino : available[0],
           ready: false,
           jumps: [],
@@ -81,12 +92,56 @@ export async function update(store, request, now = Date.now()) {
       }
     }
     requireValue(me && !me.left, unavailable);
-    const host = me === players[0];
-    if (op === "leave" && host) {
+    const away = (p) => modern && now - p.seen >= absent;
+    if (modern && (!me.seen || now - me.seen >= heartbeat)) {
+      me.seen = now;
+      changed = true;
+    }
+    let host = me === players[0];
+    // A missing host keeps their seat. Transfer only the start button.
+    if (modern && (players[0].left || (op === "host" && away(players[0])))) {
+      players.splice(players.indexOf(me), 1);
+      players.unshift(me);
+      host = changed = true;
+    }
+    const elapsed = now - room.start;
+    // Commit the entire scorecard in one conditional write. Once committed,
+    // no late move, stale poll or departure can change anyone's result.
+    if (modern && room.start && !room.final && elapsed >= 32000) {
+      const rows = score(players, room.course);
+      if (
+        elapsed >= timeout + 2000 ||
+        rows.every((row) =>
+          row.place
+            ? elapsed > row.ticks * 100 + 2100
+            : players.find((p) => p.dino === row.dino).left,
+        )
+      ) {
+        room.final = rows;
+        changed = true;
+      }
+    }
+    if (
+      op === "leave" &&
+      host &&
+      (!modern || players.every((p) => p === me || p.left))
+    ) {
       if (await store.remove(path, saved.etag)) return { closed: true };
       continue;
     }
-    if (op === "leave") {
+    if (
+      modern &&
+      op === "release" &&
+      host &&
+      !room.start &&
+      round === room.round
+    ) {
+      const missing = players.find((p) => p.dino === dino);
+      requireValue(missing && away(missing), "That racer is back!");
+      players.splice(players.indexOf(missing), 1);
+      for (const p of players) if (p.wish === dino) delete p.wish;
+      changed = true;
+    } else if (op === "leave") {
       if (room.start) {
         me.left = true;
         me.leftAt = Math.max(0, now - room.start);
@@ -98,6 +153,11 @@ export async function update(store, request, now = Date.now()) {
     } else if (op === "choose" && !room.start && round === room.round) {
       requireValue([0, 1, 2].includes(dino), "Choose a dinosaur.");
       const other = players.find((p) => p.dino === dino);
+      if (modern && other && other !== me)
+        requireValue(
+          !!request.accept === (other.wish === me.dino),
+          "Picks changed. Check the swap again.",
+        );
       if (other && other !== me && other.wish !== me.dino) {
         me.wish = dino;
         me.ready = false;
@@ -126,16 +186,21 @@ export async function update(store, request, now = Date.now()) {
     } else if (op === "start" && !room.start && round === room.round) {
       requireValue(host, "Only the host can start.");
       requireValue(
-        players.length >= 2 && players.every((p) => p.ready),
+        players.length >= 2 && players.every((p) => p.ready && !away(p)),
         "Wait until everyone is ready.",
       );
       requireValue(
-        now - room.created < lifetime - 65000,
+        now - room.created < lifetime - 70000,
         "Room expiring. Create a new race.",
       );
-      room.start = Date.now() + 5500;
+      room.start = Math.max(now, Date.now()) + 5500;
       changed = true;
-    } else if (op === "jump" && room.start && round === room.round) {
+    } else if (
+      op === "jump" &&
+      room.start &&
+      !room.final &&
+      round === room.round
+    ) {
       const elapsed = now - room.start;
       const times = me.jumps;
       const interval = room.course === undefined ? 1300 : 160;
@@ -146,7 +211,7 @@ export async function update(store, request, now = Date.now()) {
       if (
         Number.isInteger(at) &&
         at >= 0 &&
-        at <= 53000 &&
+        at <= (modern ? timeout : 53000) &&
         at >= elapsed - (room.course === undefined ? 3000 : 2000) &&
         at <= elapsed + 500 &&
         times.every((other) => Math.abs(at - other) >= interval)
@@ -157,7 +222,11 @@ export async function update(store, request, now = Date.now()) {
       }
     } else if (op === "again" && room.start && round === room.round) {
       requireValue(host, "Only the host can reset the room.");
-      requireValue(now - room.start >= 37000, "Wait for the last runner.");
+      requireValue(
+        modern ? !!room.final : now - room.start >= 37000,
+        "Wait for the last runner.",
+      );
+      delete room.final;
       room.round++;
       if (room.course !== undefined)
         room.course = (room.course + randomInt(1, 1000000)) % 1000000;
@@ -182,8 +251,11 @@ export async function update(store, request, now = Date.now()) {
       start: room.start,
       me: me.dino,
       host,
+      final: room.final,
       players: room.players.map(
-        ({ dino, jumps, ready, left, wish, leftAt }) => ({
+        ({ dino, jumps, ready, left, wish, leftAt, seen }, index) => ({
+          host: index === 0,
+          away: away({ seen }),
           dino,
           jumps,
           ready,
