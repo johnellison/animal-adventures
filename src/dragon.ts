@@ -109,7 +109,11 @@ export function dragon(scene: T.Scene) {
     }
     return wing;
   });
-  return (c: Climb, time: number, reduce: boolean) => {
+  return (c: Climb, time: number, reduce: boolean, hide = false) => {
+    if (hide) {
+      beast.visible = false;
+      return;
+    }
     const ahead = c.attacks[c.dragon] - c.distance;
     const after = c.distance - c.attacks[c.dragon - 1];
     const approach = ahead <= 13;

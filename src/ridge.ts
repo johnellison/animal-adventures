@@ -12,20 +12,19 @@ export const slope = (x: number) =>
 const mix = (a: number, b: number, t: number) =>
   new T.Color(a).lerp(new T.Color(b), T.MathUtils.clamp(t, 0, 1));
 const V = T.Vector3;
-function sky() {
+function sky(theme = 0) {
   const c = document.createElement("canvas");
   c.width = 1536;
   c.height = 1024;
   const ctx = c.getContext("2d")!;
   const g = ctx.createLinearGradient(0, 0, 0, 810);
-  for (const [t, h] of [
-    [0, "#267ea9"],
-    [0.27, "#75c8d8"],
-    [0.52, "#ffe3aa"],
-    [0.7, "#ffbb8c"],
-    [1, "#ffebc9"],
-  ] as const)
-    g.addColorStop(t, h);
+  const palette =
+    theme === 2
+      ? ["#142652", "#455099", "#a794df", "#ff9f98", "#ffe7bf"]
+      : theme === 1
+        ? ["#095978", "#43b2c0", "#acf3e9", "#f8f9d8", "#baeae5"]
+        : ["#277ca7", "#83cbd5", "#ffe3aa", "#ffbb8c", "#ffebc9"];
+  [0, 0.27, 0.52, 0.7, 1].forEach((t, i) => g.addColorStop(t, palette[i]));
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 1536, 1024);
   const haze = ctx.createRadialGradient(1120, 308, 26, 1120, 308, 456);
@@ -34,6 +33,29 @@ function sky() {
   haze.addColorStop(1, "#ffdf8d00");
   ctx.fillStyle = haze;
   ctx.fillRect(0, 0, c.width, c.height);
+  if (theme === 2) {
+    for (let i = 1; i <= 360; i++) {
+      ctx.fillStyle = i % 5 ? "#ffffff99" : "#fff6be";
+      ctx.beginPath();
+      ctx.arc(
+        (i * 5783) % 1536,
+        (i * i * 127) % 474,
+        i % 6 ? 0.95 : 2.2,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+    }
+    for (let i = 0; i < 90; i++) {
+      ctx.strokeStyle =
+        "rgba(84,255,225," + (0.008 + 0.018 * (1 - i / 90)) + ")";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(0, 85 - i * 1.8);
+      ctx.bezierCurveTo(650, 570 - i * 3, 630, -220 + i, 1536, 280 - i * 2);
+      ctx.stroke();
+    }
+  }
   const texture = new T.CanvasTexture(c);
   texture.colorSpace = T.SRGBColorSpace;
   return texture;
@@ -41,7 +63,8 @@ function sky() {
 export function ridge(scene: T.Scene) {
   let seed = 31415;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  scene.background = sky();
+  const skies = [sky(), sky(1), sky(2)];
+  scene.background = skies[0];
   scene.fog = new T.FogExp2(0xffe6ca, 0.021);
   const light = new T.DirectionalLight(0xffedc0, 2.25);
   light.position.set(7, 10, 4);
@@ -72,6 +95,7 @@ export function ridge(scene: T.Scene) {
             : new T.MeshLambertMaterial(opts),
         ),
       );
+      return g;
     }
     return { tri, finishMesh };
   }
@@ -123,7 +147,9 @@ export function ridge(scene: T.Scene) {
   peaks.finishMesh();
   const land = surface(scene);
   // A ribbon of sunlit earth across moss, exposed stone and the snow line.
-  const cuts = [-28, -14, -8, -5.1, -3.35, -3, -0.1, 0.1, 3, 3.35, 4.5, 6, 9];
+  const cuts = [
+    -28, -14, -8, -5.1, -3.35, -3, -0.1, 0.1, 3, 3.35, 4.5, 6, 9, 9.1,
+  ];
   let last: T.Vector3[] = [];
   for (let x = -24; x <= finish + 26; x++) {
     const points = cuts.map((z) => {
@@ -131,7 +157,7 @@ export function ridge(scene: T.Scene) {
       return new V(
         x,
         altitude(x) -
-          off * (z > 0 ? 1.05 : 0.65) +
+          off * (z > 9 ? 6 : z > 0 ? 1.05 : 0.65) +
           rand() * Math.min(0.02 + off * 0.46, 2),
         bend(x) + z + (Math.abs(z) > 2 ? rand() * 0.23 : 0),
       );
@@ -161,7 +187,31 @@ export function ridge(scene: T.Scene) {
       }
     last = points;
   }
-  land.finishMesh();
+  const ground = land.finishMesh();
+  const original = ground.getAttribute("color");
+  const palettes = [
+    original,
+    ...[1, 2].map((theme) => {
+      const attr = original.clone(),
+        pos = ground.getAttribute("position");
+      const color = new T.Color();
+      for (let i = 0; i < attr.count; i++) {
+        const z = Math.abs(pos.getZ(i) - bend(pos.getX(i)));
+        color.fromBufferAttribute(original, i);
+        const target =
+          theme === 2
+            ? z < 3
+              ? 0x99bee3
+              : 0xc6e8ff
+            : z < 3
+              ? 0x9a845b
+              : 0x1c8981;
+        color.lerp(new T.Color(target), theme === 2 ? 0.75 : 0.6);
+        attr.setXYZ(i, color.r, color.g, color.b);
+      }
+      return attr;
+    }),
+  ];
   const stone = new T.DodecahedronGeometry(1);
   const pine = new T.ConeGeometry(1, 1, 7),
     trunk = new T.CylinderGeometry(0.78, 1, 1, 7),
@@ -392,9 +442,13 @@ export function ridge(scene: T.Scene) {
     emissiveIntensity: 0.47,
     roughness: 0.45,
   });
+  const stripe = new T.BoxGeometry(1, 0.045, 1.65);
+  const stripeMaterial = new T.MeshBasicMaterial({ color: 0xffdf53 });
   const hurdles = Array.from({ length: stationCount }, () => {
     const marker = new T.Group();
     scene.add(marker);
+    const launch = new T.Mesh(stripe, stripeMaterial);
+    marker.add(launch);
     const pile = Array.from({ length: 4 }, (_, i) => {
       const log = new T.Mesh(logShape, bark);
       log.rotation.x = Math.PI / 2;
@@ -410,7 +464,136 @@ export function ridge(scene: T.Scene) {
     const star = new T.Mesh(gem, gold);
     star.position.set(0, 2.87, 1.55);
     marker.add(star);
-    return { star, pile, marker };
+    return { star, pile, marker, launch };
   });
-  return { distant, hurdles };
+  // Reuse a single set of scenery and lights across visits and rematches.
+  const weather = [new T.Group(), new T.Group(), new T.Group()];
+  scene.add(...weather);
+  const falls = weather[1],
+    night = weather[2],
+    grove = weather[0];
+  const water = new T.Group();
+  falls.add(water);
+  const foam = new T.MeshBasicMaterial({
+    color: 0xb9ffff,
+    transparent: true,
+    opacity: 0.65,
+  });
+  for (const x of [26, 111, 191]) {
+    const z = bend(x) - 12;
+    for (let j = -9; j <= 9; j++) {
+      const side = Math.abs(j) > 6;
+      const h = side ? 9 + rand() * 8 : 11 - Math.abs(j) * 0.28;
+      const col = side
+        ? 0x346373
+        : [0x73ddf6, 0x88fbff, 0x36b8d6, 0xb4ffff][(j + 12) % 4];
+      const slab = new T.Mesh(
+        side ? stone : box,
+        new T.MeshLambertMaterial({ color: col }),
+      );
+      slab.scale.set(side ? 2.8 : 1.1, side ? h * 0.75 : h + 6, side ? 3 : 1.2);
+      slab.position.set(
+        x + j,
+        altitude(x) + (side ? 1 : h * 0.5 - 5),
+        z + rand(),
+      );
+      (side ? falls : water).add(slab);
+      if (!side) {
+        const spray = new T.Mesh(stone, foam);
+        spray.position.set(x + j, altitude(x) - 1 + rand(), z + 2);
+        spray.scale.set(1.45, rand() + 0.6, 1.3);
+        falls.add(spray);
+      }
+    }
+    for (let i = 0; i < 5; i++) {
+      const rainbow = new T.Mesh(
+        new T.TorusGeometry(7.8 - i * 0.24, 0.13, 5, 40, Math.PI),
+        new T.MeshBasicMaterial({
+          color: [0xff766a, 0xffbe44, 0xffef77, 0x75f3bc, 0x9692ff][i],
+          transparent: true,
+          opacity: 0.8,
+        }),
+      );
+      rainbow.position.set(x, altitude(x) - 1, z + 3);
+      falls.add(rainbow);
+    }
+  }
+  // Golden-leaf crowns and glacier spires break up the pine silhouettes.
+  for (let i = 0; i < 45; i++) {
+    const x = rand() * 255,
+      z = bend(x) - 7 - rand() * 8;
+    const canopy = new T.Mesh(
+      stone,
+      new T.MeshLambertMaterial({ color: i % 3 ? 0xf3942f : 0xfdd043 }),
+    );
+    canopy.position.set(x, altitude(x) + rand() * 3, z);
+    canopy.scale.set(2.5, 2, 2);
+    grove.add(canopy);
+    const stem = new T.Mesh(
+      trunk,
+      new T.MeshLambertMaterial({ color: 0x614034 }),
+    );
+    stem.scale.set(0.38, 12, 0.38);
+    stem.position.copy(canopy.position);
+    stem.position.y -= 6;
+    grove.add(stem);
+    const ice = new T.Mesh(
+      pine,
+      new T.MeshLambertMaterial({ color: i % 2 ? 0x5bcfea : 0xada9ff }),
+    );
+    ice.position.set(x, altitude(x), z);
+    ice.rotation.z = rand() * 0.55 - 0.28;
+    ice.scale.set(1.6, 7 + rand() * 9, 1.6);
+    night.add(ice);
+  }
+  const stars = new T.BufferGeometry();
+  stars.setAttribute(
+    "position",
+    new T.Float32BufferAttribute(
+      Array.from({ length: 430 }, () => [
+        rand() * 46 - 22,
+        rand() * 16 - 5,
+        rand() * 13 - 12,
+      ]).flat(),
+      3,
+    ),
+  );
+  const flakes = new T.Points(
+    stars,
+    new T.PointsMaterial({ size: 0.082, color: 0xeaffff }),
+  );
+  night.add(flakes);
+  const locations = stars.getAttribute("position");
+  const initial = locations.clone();
+  let current = -1;
+  function dress(theme: number, x: number, time: number, reduce: boolean) {
+    if (theme !== current) {
+      current = theme;
+      scene.background = skies[theme];
+      ground.setAttribute("color", palettes[theme]);
+      weather.forEach((group, i) => (group.visible = i === theme));
+      rim.color.setHex([0xffc47b, 0x8fffe0, 0xb5abff][theme]);
+      light.color.setHex([0xffedc0, 0xe8fffb, 0xe7edff][theme]);
+      (scene.fog as T.FogExp2).color.setHex(
+        [0xffe6ca, 0xb5f3ee, 0xbab4ef][theme],
+      );
+    }
+    water.position.y = reduce ? 0 : 0.17 * Math.sin(time * 4);
+    flakes.visible = !reduce;
+    if (theme === 2 && !reduce) {
+      flakes.position.set(x, altitude(x), bend(x));
+      for (let i = 0; i < locations.count; i++) {
+        locations.setX(
+          i,
+          T.MathUtils.euclideanModulo(initial.getX(i) - x, 46) - 22,
+        );
+        locations.setY(
+          i,
+          T.MathUtils.euclideanModulo(initial.getY(i) - time * 0.8, 16) - 5,
+        );
+      }
+      locations.needsUpdate = true;
+    }
+  }
+  return { distant, hurdles, dress };
 }

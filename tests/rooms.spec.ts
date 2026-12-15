@@ -86,3 +86,105 @@ test("private rooms handle concurrent joins, race inputs, replay and closure", a
   await send("leave", host);
   await expect(send("sync", guest)).rejects.toThrow(/closed/);
 });
+
+test("private seats survive absence, host succession, late writes and mixed versions", async () => {
+  const store = storage();
+  const keys = ["a", "b", "c", "d"].map((c) => c.repeat(32));
+  const now = Date.now();
+  const { code } = await update(
+    store,
+    { rules: 4, op: "create", key: keys[0] },
+    now,
+  );
+  const send = (op: string, i: number, time = now, fields = {}) =>
+    update(
+      store,
+      { rules: 4, key: keys[i], code, op, round: 1, ...fields },
+      time,
+    );
+  await send("join", 1);
+  await send("join", 2);
+  await expect(send("join", 3)).rejects.toThrow(/full/);
+  await expect(send("join", 1, now, { rules: 2 })).rejects.toThrow(
+    /version|not found/,
+  );
+  expect((await send("host", 1, now + 25000)).host).toBe(false);
+  expect((await send("host", 1, now + 42000)).host).toBe(true);
+  expect((await send("join", 0, now + 43000)).me).toBe(0);
+  await expect(send("release", 1, now + 44000, { dino: 0 })).rejects.toThrow(
+    /back/,
+  );
+  await send("release", 1, now + 44000, { dino: 2 });
+  await expect(send("sync", 2, now + 45000)).rejects.toThrow(/closed/);
+  await send("join", 3, now + 45000);
+  for (const i of [0, 1, 3]) await send("ready", i, now + 46000);
+  const { start } = await send("start", 1, now + 47000);
+  await expect(send("again", 1, start + 37500)).rejects.toThrow(/Wait/);
+  await send("leave", 1, start + 39500);
+  expect((await send("sync", 0, start + 40500)).host).toBe(true);
+  const result = await send("sync", 0, start + 60400);
+  expect(result.final).toHaveLength(3);
+  expect(result.final.every((row: { place: number }) => !row.place)).toBe(true);
+  expect((await send("jump", 3, start + 57500, { at: 57000 })).final).toEqual(
+    result.final,
+  );
+  await send("leave", 3, start + 61000);
+  expect((await send("sync", 0, start + 62000)).final).toEqual(result.final);
+  expect((await send("again", 0, start + 63000)).players).toHaveLength(1);
+  expect(
+    (await send("jump", 0, start + 64000, { at: 1234 })).players[0].jumps,
+  ).toEqual([]);
+});
+
+test("a cup commits each leg once, keeps finishers and returns to fresh picks", async () => {
+  const store = storage();
+  const keys = ["4", "5", "6"].map((c) => c.repeat(32));
+  const { code } = await update(store, {
+    rules: 4,
+    op: "create",
+    key: keys[0],
+    cup: true,
+  });
+  let round = 1;
+  const send = (i: number, op: string, now = Date.now(), fields = {}) =>
+    update(store, { rules: 4, op, key: keys[i], round, code, ...fields }, now);
+  await send(1, "join");
+  await send(2, "join");
+  await send(1, "choose", Date.now(), { dino: 0 });
+  await send(2, "choose", Date.now(), { dino: 0 });
+  await expect(send(0, "choose", Date.now(), { dino: 2 })).rejects.toThrow(
+    /swap/,
+  );
+  const swapped = await send(0, "choose", Date.now(), {
+    dino: 2,
+    accept: true,
+  });
+  expect(swapped.me).toBe(2);
+  expect(
+    swapped.players.every(
+      (p: { wish?: number; ready: boolean }) =>
+        p.wish === undefined && !p.ready,
+    ),
+  ).toBeTruthy();
+  for (let i = 0; i < 3; i++) await send(i, "ready");
+  let { start } = await send(0, "start");
+  for (; round <= 3; round++) {
+    const active = round === 1 ? [0, 1, 2] : [0, 1];
+    // Identical periodic taps include standing jumps and both captures.
+    for (let at = 1000; at < 49000; at += 1500) {
+      for (const i of active) await send(i, "jump", start + at, { at });
+    }
+    const rows = (await send(0, "sync", start + 61000)).final;
+    expect(rows).toHaveLength(active.length);
+    expect(rows.every((p: { place: number }) => p.place === 1)).toBe(true);
+    if (round === 1) await send(2, "leave", start + 61200);
+    const remote = await send(1, "sync", start + 61400);
+    expect(remote.final).toEqual(rows);
+    expect(remote.history).toHaveLength(round);
+    const next = await send(0, "again", start + 62000);
+    expect(next.history).toHaveLength(round === 3 ? 0 : round);
+    expect(!!next.start).toBe(round !== 3);
+    await expect(send(1, "leave", start + 62100)).rejects.toThrow(/changed/);
+    start = next.start;
+  }
+});

@@ -9,9 +9,11 @@ export type Room = {
   me: number;
   host: boolean;
   players: Entrant[];
-  final?: Score[];
+  final?: (Score & { left: boolean })[];
+  cup: boolean;
+  history: Score[][];
 };
-const keyName = "dash-seat-v3";
+const keyName = "dash-seat-v4";
 let memory = "";
 function readSeat() {
   try {
@@ -38,6 +40,7 @@ export function connectRoom(
   code: string,
   dino: number,
   notify: (message: string, fatal: boolean) => void,
+  cup = false,
 ) {
   const saved = previousCode();
   const key =
@@ -51,6 +54,7 @@ export function connectRoom(
     offset = 0,
     best = Infinity,
     lastSync = 0,
+    lastReceived = 0,
     lastMove = -Infinity,
     missedUntil = 0;
   let unlock: (() => void) | undefined;
@@ -68,7 +72,8 @@ export function connectRoom(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          rules: 3,
+          rules: 4,
+          cup,
           op,
           code,
           key,
@@ -92,7 +97,14 @@ export function connectRoom(
       forget();
       return;
     }
-    if (closed || (room && data.version < room.version)) return;
+    if (
+      closed ||
+      (room &&
+        (data.version < room.version ||
+          (data.version === room.version && data.received < lastReceived)))
+    )
+      return;
+    lastReceived = data.received;
     const end = Date.now();
     if (room && room.round !== data.round) {
       pending.clear();
@@ -151,13 +163,13 @@ export function connectRoom(
       });
     try {
       // Persist before joining so a lost response cannot strand this seat.
-      if (code) save();
+      if (code && (!saved || saved === code)) save();
       await call(code ? "join" : "create");
       if (closed || !room) return;
       save();
       timer = window.setTimeout(poll, 400);
     } catch (e) {
-      if (e instanceof RoomFailure) forget();
+      if (e instanceof RoomFailure && !/Busy/.test(e.message)) forget();
       stop();
       throw e;
     }

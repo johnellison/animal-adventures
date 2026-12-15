@@ -609,3 +609,375 @@
     gap: 2px;
   }
 }
+.share-row {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.share-row .room-code {
+  margin: 0;
+  font-size: clamp(23px, 4vh, 33px);
+  letter-spacing: 0.04em;
+}
+.dino-options .face {
+  width: 72px;
+  height: 52px;
+  max-width: 100%;
+}
+.dino-options button[aria-pressed="true"] {
+  background: #345249;
+  box-shadow: 0 0 0 2px #ffca39;
+}
+.dino-options button[aria-pressed="true"] small {
+  font: 700 18px var(--head);
+}
+.dino-options button[data-accept="true"] {
+  border-color: #8ff1e0;
+}
+.dash-sheet .cup-copy {
+  color: #a8f6c4;
+  margin: 8px 0 12px;
+  font-size: 16px;
+}
+.lobby .cup {
+  font-size: clamp(17px, 4.7vw, 24px);
+}
+.lobby .cup {
+  margin-top: 10px;
+}
+.countdown strong {
+  display: block;
+  color: var(--yellow);
+  font: 700 72px var(--head);
+}
+.dash-result .seats b {
+  text-align: left;
+}
+.dash-result .seats small {
+  display: block;
+  color: #b4ead7;
+  font-size: 0.81em;
+}
+.dash-result .seats span {
+  text-align: right;
+  color: #fff6c8;
+}
+.dash-result .seats strong {
+  display: block;
+  font: 700 1.25em var(--head);
+  color: var(--yellow);
+}
+.dash-result .leg-name {
+  color: var(--yellow);
+  margin: 0.2em 0 0.55em;
+}
+.dash-result details {
+  margin: 0 0 10px;
+}
+.dash-result summary {
+  cursor: pointer;
+  padding: 12px;
+}
+.dash-result.champions {
+  background: linear-gradient(165deg, #283867f7, #123839fa);
+  border-color: #ffe186;
+}
+.dash-tip.perfect {
+  background: #ffcc3e;
+  color: #30280d;
+}
+.dash-bottom .wound {
+  background: #a8f6c4;
+  transform: translateY(3px);
+  box-shadow: 0 3px #09675b;
+}
+.summit-badge {
+  bottom: 12%;
+}
+@media (max-width: 949px), (max-aspect-ratio: 6/5) {
+  .dash-result.champions {
+    top: auto;
+    bottom: 2%;
+    transform: translateX(-50%);
+    max-height: 60%;
+  }
+  .champions > svg {
+    display: none;
+  }
+  .champions .seats {
+    margin: 6px auto;
+  }
+  .champions .seats > div {
+    padding: 6px 2px;
+  }
+}
+@media (max-width: 440px) {
+  .lobby {
+    padding: 16px 12px;
+  }
+  .lobby .invite {
+    padding: 5px 10px;
+    font-size: 14px;
+  }
+  .share-row {
+    gap: 6px;
+  }
+  .lobby h2 {
+    font-size: 29px;
+  }
+  .dino-options button {
+    font-size: 13px;
+  }
+  .race-scores {
+    font-size: 13px;
+    padding: 5px 7px;
+  }
+  .lobby .seats > div {
+    font-size: 15px;
+  }
+}
+@media (max-height: 520px) {
+  .lobby {
+    padding: 12px;
+  }
+  .lobby h2 {
+    font-size: 26px;
+  }
+  .lobby .share-row,
+  .lobby .cup-copy {
+    margin: 3px 0;
+  }
+  .dino-options .face {
+    height: 32px;
+  }
+  .dino-options {
+    margin-top: 5px;
+  }
+  .lobby .seats > div {
+    font-size: 14px;
+  }
+  .dash-result > svg {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .champions > svg {
+    animation: lift-cup 0.62s ease-out both;
+  }
+  @keyframes lift-cup {
+    from {
+      opacity: 0.2;
+      transform: translateY(20px) scale(0.8);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+.room-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.room-footer .link {
+  display: flex;
+  margin: 5px 0 0;
+  gap: 4px;
+}
+.practice .face {
+  width: 37px;
+  height: 34px;
+}
+.practice {
+  color: #ffe074;
+}
+.dash-track i[data-id] {
+  background: none;
+  border: 0;
+  font: 700 13px/1 sans-serif;
+  color: #ffc948;
+  -webkit-text-stroke: 1px #fff4d8;
+  transform: translate(-50%, -23%);
+  width: auto;
+  height: auto;
+}
+.dash-track i[data-id="1"] {
+  color: #ff6931;
+}
+.dash-track i[data-id="2"] {
+  color: #ac82ff;
+}
+.dash-track i[data-id="0"] {
+  color: #40cc77;
+}
+.dash-track i[data-id]:nth-child(2) {
+  transform: translate(-50%, 24%);
+}
+.dash-track i[data-id]:nth-child(3) {
+  transform: translate(-50%, -75%);
+}
+.dash-track:has([data-id]) {
+  margin-top: 11px;
+}
+.dash-course:has([data-id]) {
+  padding-bottom: 10px;
+}
+.race-scores {
+  top: calc(3.3% + clamp(72px, 6.8vw, 104px));
+}
+.dash-sheet .room-status:empty {
+  display: none;
+}
+.standalone .dash-launch button.rejoin {
+  padding: 9px 14px;
+  font-size: 17px;
+}
+@media (max-height: 520px) {
+  .race-scores {
+    top: calc(3.3% + 68px);
+  }
+  .dash-bottom {
+    bottom: 3%;
+    gap: 5px;
+  }
+  .dash-bottom button {
+    font-size: 18px;
+    padding: 8px 16px;
+  }
+  .dash-tip {
+    font-size: 15px;
+  }
+  .standalone .dash-stats {
+    font-size: 14px;
+  }
+  .standalone .dash-launch:has(.rejoin) {
+    bottom: 4%;
+  }
+}
+/* On short screens the left half holds the room choices or roster. */
+@media (min-width: 640px) and (max-height: 510px) {
+  .standalone .lobby:has(.enter-code),
+  .standalone .lobby:has(.share-row) {
+    width: min(83%, 730px);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 15px;
+    row-gap: 6px;
+    align-items: center;
+    border-radius: 25px;
+    padding: 10px 15px;
+  }
+  .standalone .lobby:has(.enter-code) > h2,
+  .standalone .lobby:has(.share-row) > h2 {
+    grid-column: 1/-1;
+  }
+  .standalone .lobby:has(.enter-code) > * {
+    margin: 0;
+    font-size: 15px;
+  }
+  .standalone .lobby:has(.enter-code) > h2 {
+    font-size: 25px;
+  }
+  .standalone .lobby:has(.enter-code) > .cup {
+    font-size: 17px;
+    padding: 10px 5px;
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .standalone .lobby:has(.enter-code) > .cup-copy {
+    grid-column: 1;
+    grid-row: 4;
+  }
+  .standalone .lobby:has(.enter-code) > [data-dash="create"] {
+    grid-column: 1;
+    grid-row: 5;
+  }
+  .standalone .lobby:has(.enter-code) > .enter-code {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  .standalone .lobby:has(.enter-code) > .room-status {
+    grid-column: 2;
+    grid-row: 4;
+  }
+  .standalone .lobby:has(.enter-code) > [data-dash="reset"] {
+    grid-column: 1/-1;
+    grid-row: 6;
+  }
+  .standalone .lobby:has(.share-row) > .cup-copy {
+    display: none;
+  }
+  .standalone .lobby:has(.share-row) > .share-row {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .standalone .lobby:has(.share-row) > .room-footer {
+    grid-column: 1;
+    grid-row: 4;
+  }
+  .standalone .lobby:has(.share-row) > .dino-options {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .standalone .lobby:has(.share-row) > .seats {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  .standalone .lobby:has(.share-row) > .room-status {
+    grid-column: 2;
+    grid-row: 2;
+    margin: 0;
+    font-size: 14px;
+  }
+  .standalone .lobby:has(.share-row) > .share-row .room-code {
+    font-size: 21px;
+  }
+  .standalone .lobby .dino-options button {
+    font-size: 12px;
+  }
+  .standalone .lobby .invite {
+    font-size: 13px;
+    padding: 4px 7px;
+  }
+  .standalone .lobby:has(.share-row) > .gold,
+  .standalone .lobby:has(.share-row) > .glass {
+    grid-column: 2;
+    grid-row: 4;
+  }
+  .standalone .lobby .room-footer .link {
+    font-size: 14px;
+    padding: 4px;
+  }
+  .standalone .lobby .seats > div {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+}
+@media (max-width: 359px) {
+  .standalone .dash-course {
+    width: 19vw;
+  }
+  .standalone .dash-top:has(.dash-stats) .round {
+    min-width: 44px;
+    width: 44px;
+  }
+  .standalone .dash-stats {
+    gap: 2px;
+    padding: 6px;
+  }
+  .standalone .dash-top .live-label {
+    font-size: 14px;
+  }
+  .standalone .dash-launch button {
+    padding: 10px;
+    font-size: 14px;
+  }
+  .standalone .race-scores {
+    font-size: 12px;
+  }
+}

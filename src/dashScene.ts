@@ -59,6 +59,23 @@ async function dinosaur(index: number) {
   shadow.rotation.x = -Math.PI / 2;
   const base = new T.Group();
   base.add(body, shadow);
+  const badge = new T.Group();
+  const sides = [32, 3, 4, 5][index];
+  for (const [size, color, z] of [
+    [0.33, 0x102932, 0],
+    [0.262, 0xfff9d4, 0.01],
+    [0.188, skin.colour, 0.02],
+  ]) {
+    const disc = new T.Mesh(
+      new T.CircleGeometry(size, sides, index === 1 ? Math.PI / 2 : 0),
+      new T.MeshBasicMaterial({ color, depthWrite: false, depthTest: false }),
+    );
+    disc.renderOrder = 5 + z * 100;
+    disc.position.z = z;
+    badge.add(disc);
+  }
+  badge.position.set(0.15, 2.4, 0);
+  base.add(badge);
   const mixer = new T.AnimationMixer(model);
   const action = (end: string) =>
     mixer.clipAction(animations.find((a) => a.name.endsWith(end))!);
@@ -83,6 +100,7 @@ async function dinosaur(index: number) {
         T.MathUtils.damp(base.position.x, x, 13, dt),
       );
     base.position.set(x, altitude(x) + 0.055, bend(x) + lane);
+    base.rotation.y = 0;
     base.rotation.z = slope(x);
     body.rotation.y = -Math.atan(0.106 * Math.cos(x * 0.066));
     const target = state?.caught
@@ -95,13 +113,17 @@ async function dinosaur(index: number) {
       : target;
     body.scale.y = T.MathUtils.damp(
       body.scale.y,
-      state?.duck ? 0.48 : 1,
+      state?.duck ? 0.48 : state?.queued ? 0.81 : 1,
       23,
       dt || 1,
     );
 
     body.position.y = lift;
+    badge.position.y = lift + (state?.duck ? 1.5 : 2.22);
     body.rotation.z = air ? 0.26 * Math.sin(air * 2 * Math.PI) : 0;
+    if (state?.powers && state.dino === 1 && state.sweet && air && !reduce) {
+      body.rotation.z -= Math.PI * 2 * (1 - air);
+    }
     shadow.scale.set(1.54 - lift * 0.22, 0.66 - lift * 0.1, 1);
     shadow.material.opacity = 0.31 - lift * 0.085;
     const next = rate ? run : idle;
@@ -113,7 +135,7 @@ async function dinosaur(index: number) {
     run.timeScale = run.getClip().duration * 2.05 * rate * (air ? 0.53 : 1);
     mixer.update(dt);
   }
-  return { base, update };
+  return { base, update, badge };
 }
 
 // Reuse this scene across visits. Loading an alternate racer never changes
@@ -121,7 +143,7 @@ async function dinosaur(index: number) {
 export function dashScene() {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(43, 1, 0.1, 240);
-  const { distant, hurdles } = ridge(scene);
+  const { distant, hurdles, dress } = ridge(scene);
   const fly = dragon(scene);
   const cache = new Map<number, ReturnType<typeof dinosaur>>();
   function get(index: number) {
@@ -164,6 +186,23 @@ export function dashScene() {
     new T.MeshBasicMaterial({ color: 0xfffbd8, fog: false }),
   );
   scene.add(sun);
+  const steps = [250, 245.9, 254.1].map((x, i) => {
+    const h = i === 0 ? 0.89 : 0.39;
+    const step = new T.Group();
+    const cap = new T.Mesh(
+      new T.CylinderGeometry(1.92, 2.04, h, 12),
+      new T.MeshLambertMaterial({ color: i === 0 ? 0xf9bb3c : 0x73cddd }),
+    );
+    const snow = new T.Mesh(
+      new T.CylinderGeometry(1.93, 1.97, 0.105, 12),
+      new T.MeshLambertMaterial({ color: 0xfff9eb }),
+    );
+    snow.position.y = h / 2;
+    step.add(cap, snow);
+    step.position.set(x, altitude(x) + h / 2, bend(x));
+    scene.add(step);
+    return { step, h, cap };
+  });
   let time = 0,
     transition = 0,
     coast = 0;
@@ -174,6 +213,8 @@ export function dashScene() {
     dt: number,
     reduce: boolean,
     competitors?: Climb[],
+    theme = 0,
+    podium?: { dino: number; champion: boolean }[],
   ) {
     if (!player || !rival) return;
     const aspect =
@@ -191,9 +232,19 @@ export function dashScene() {
     const x = c.distance + 4 * (1 - (1 - coast) ** 2),
       ground = altitude(x),
       z = bend(x);
+    const groupRace = !!competitors && !intro;
+    const ceremony = !!podium && mode === "end";
+    dress(theme, ceremony ? 250 : x, time, reduce);
+    sun.material.color.setHex(theme === 2 ? 0xe2f7ff : 0xfffbd8);
+    for (const d of lineup.values()) {
+      d.base.scale.setScalar(groupRace && !ceremony ? 0.81 : 1);
+      d.badge.visible = groupRace && !ceremony;
+    }
+    rival.badge.visible = false;
+    player.badge.visible = groupRace && !ceremony;
     player.update(
       x,
-      1.55,
+      groupRace ? 2.03 : 1.55,
       Math.max(0, c.jump / airtime - coast),
       running && !c.done
         ? c.blocked || c.caught
@@ -218,7 +269,7 @@ export function dashScene() {
         if (!remote.base.visible) continue;
         remote.update(
           other.distance,
-          competitors.length === 1 ? -1.55 : -0.25 - i * 1.94,
+          competitors.length === 1 ? -1.55 : -0.16 - i * 2.06,
           other.jump / airtime,
           running && !other.done && !other.blocked && !other.caught
             ? other.boost
@@ -241,13 +292,41 @@ export function dashScene() {
         dt,
       );
     }
-    fly(c, time, reduce);
-    for (const [i, { star, pile, marker }] of hurdles.entries()) {
+    steps.forEach(
+      ({ step }, i) => (step.visible = ceremony && i < podium!.length),
+    );
+    if (ceremony) {
+      for (const [i, { dino: id, champion }] of podium.entries()) {
+        const height = champion ? 0.89 : 0.39;
+        const { cap, step, h } = steps[i];
+        cap.material.color.setHex(champion ? 0xf9bb3c : 0x73cddd);
+        step.scale.y = height / h;
+        step.position.y = altitude(step.position.x) + height / 2;
+        const actor = lineup.get(id)!;
+        actor.base.visible = true;
+        const spot = [250, 245.9, 254.1][i];
+        actor.update(spot, 0, 0, 0, dt);
+        actor.base.rotation.y = i === 2 ? -1.9 : -0.62;
+        actor.base.position.y += height + (0.055 * height) / h;
+        actor.base.position.y += reduce
+          ? 0
+          : Math.max(0, Math.sin((time - i * 0.25) * 3)) * 0.21;
+      }
+    }
+    fly(c, time, reduce, ceremony);
+    for (const [i, { star, pile, marker, launch }] of hurdles.entries()) {
       const at = c.logs[i];
-      marker.visible = at - x > -16 && at - x < 38;
+      marker.visible = !ceremony && at - x > -16 && at - x < 38;
       if (!marker.visible) continue;
-      if (marker.position.x !== at)
+      if (marker.position.x !== at) {
         marker.position.set(at, altitude(at), bend(at));
+        launch.position.set(
+          -5.4,
+          altitude(at - 5.4) - altitude(at) + 0.075,
+          bend(at - 5.4) - bend(at) + 1.88,
+        );
+        launch.rotation.z = slope(at - 5.4);
+      }
       for (let h = 0; h < pile.length; h++) pile[h].visible = h < c.stacks[i];
       star.visible = i >= c.passed;
       star.rotation.y = -0.48 + (reduce ? 0 : Math.sin(time * 2.4) * 0.55);
@@ -255,23 +334,51 @@ export function dashScene() {
     }
     // Start beside the chosen dinosaur, then pull back into a tracking shot.
     const portrait = aspect < 1;
-    const widthScale = Math.max(1, (intro ? 0.96 : 1.24) / aspect);
-    const distance = (7.8 + 3.65 * u) * widthScale;
+    const widthScale = Math.max(
+      1,
+      (intro ? 0.96 : groupRace ? 1.13 : 1.24) / aspect,
+    );
+    const distance = (groupRace ? 12.75 : 7.8 + 3.65 * u) * widthScale;
+    (scene.fog as T.FogExp2).density = Math.min(0.017, 0.19 / distance);
     const offset = portrait ? 0 : -1.55;
-    const aim = offset + (2.65 - offset) * u;
+    const aim = offset + ((groupRace ? 3.05 : 2.65) - offset) * u;
     const rise = 0.96 + 0.94 * u;
-    const angle = reduce ? -0.43 : 0.36 - 0.89 * u;
+    const angle = groupRace ? -0.37 : reduce ? -0.43 : 0.36 - 0.89 * u;
     const y = ground + rise;
     camera.position.set(
       x + aim + Math.sin(angle) * distance,
-      y + distance * (0.11 + 0.155 * u),
+      y + distance * (groupRace ? 0.495 : 0.11 + 0.155 * u),
       z + 1.2 + Math.cos(angle) * distance,
     );
-    camera.lookAt(x + aim, y, z + 1.2);
+    camera.lookAt(
+      x + aim,
+      groupRace ? ground + 0.96 : y,
+      z + (groupRace ? 0 : 1.2),
+    );
+    if (ceremony) {
+      const wide = aspect > 1.19 && renderer.domElement.clientWidth >= 950;
+      const dz = Math.max(12.5, (wide ? 32 : 16.8) / aspect);
+      const focus = wide ? 256.6 : 250;
+      const high = altitude(250) + 1 - (wide ? 0 : dz * 0.225);
+      camera.position.set(focus, high + dz * 0.12, dz);
+      camera.lookAt(focus, high, 0);
+    }
+    for (const d of lineup.values()) {
+      d.badge.quaternion
+        .copy(d.base.quaternion)
+        .invert()
+        .multiply(camera.quaternion);
+      d.badge.scale.setScalar(portrait ? 1.38 : 0.84);
+    }
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
     // The distant massif moves more slowly than the ridge underfoot.
-    distant.position.set(x * 0.79, ground * 0.79 - 6, z - 4);
+    distant.position.set(
+      x * 0.79,
+      ground * 0.79 - (groupRace && !ceremony ? 34 : 6),
+      z - 4,
+    );
+    sun.renderOrder = -1;
     sun.position
       .set(0.29 * aspect, 0.19, -1)
       .multiplyScalar(96)

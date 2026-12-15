@@ -134,3 +134,33 @@ test("select, jump, pause and return to the globe", async ({
   await expect(button("Dino Dash")).toBeVisible();
   await expect(button("Start expedition")).toBeVisible();
 });
+
+test("an early press winds up once, a golden jump rewards timing and a missed jump can recover", async () => {
+  const { prompt, score } = await import("../src/climb");
+  const c = newClimb(false, 0, 13);
+  c.distance = c.logs[0] - 9.7;
+  expect(prompt(c)).toBeTruthy();
+  act(c);
+  act(c);
+  expect(c.queued).toBe(true);
+  expect(prompt(c)).toBe(false);
+  advanceClimb(c, 1.8);
+  expect(c.clean).toBe(1);
+  expect(c.stars).toBe(1);
+  const expert = newClimb(true, 1, 13);
+  expert.distance = expert.logs[0] - 9.7;
+  expect(prompt(expert)).toBe(false);
+  expert.distance = expert.logs[0] - 5.4;
+  act(expert);
+  advanceClimb(expert, 1);
+  expect(expert.precise).toBe(1);
+  expect(expert.boost).toBeGreaterThan(1);
+  const entrants = [0, 1, 2].map((dino) => ({
+    dino,
+    ready: true,
+    left: false,
+    jumps: Array.from({ length: 36 }, (_, i) => 1000 + 1500 * i),
+  }));
+  const equal = score(entrants, 13);
+  expect(equal.every((r) => r.place === 1 && r.points === 3)).toBe(true);
+});
