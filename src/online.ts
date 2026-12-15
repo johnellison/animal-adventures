@@ -16,6 +16,7 @@ export type Room = {
 };
 const keyName = "dash-seat-v4";
 let memory = "";
+let leaving: Promise<void> | undefined;
 // Keep a pending seat even if another invite was previously active.
 // Expired entries are ignored on read and pruned at the next write.
 function seats() {
@@ -42,7 +43,7 @@ function remember(value: string) {
   }
 }
 export function previousCode() {
-  return seats()[0]?.split(":")[0] ?? "";
+  return leaving ? "" : (seats()[0]?.split(":")[0] ?? "");
 }
 class RoomFailure extends Error {}
 export function connectRoom(
@@ -165,6 +166,7 @@ export function connectRoom(
       timer = window.setTimeout(poll, room.start && !room.final ? 200 : 850);
   }
   async function open() {
+    await leaving;
     // One active driver per browser profile, including duplicated tabs.
     if (navigator.locks)
       await new Promise<void>((resolve, reject) => {
@@ -253,13 +255,20 @@ export function connectRoom(
   }
   function close() {
     if (closed) return;
-    stop();
-    if (room) {
-      forget();
-      void call("leave").catch(() => {
-        if (!seats().some((s) => s.startsWith(code + ":"))) save();
-      });
+    if (!room) {
+      stop();
+      return;
     }
+    // Keep the stored seat and browser lock through the acknowledgement.
+    // An interrupted departure can still rejoin after a reload.
+    closed = true;
+    window.clearTimeout(timer);
+    leaving = call("leave")
+      .catch(() => {})
+      .finally(() => {
+        leaving = undefined;
+        unlock?.();
+      });
   }
   return { open, move, snapshot, close, call, stop };
 }

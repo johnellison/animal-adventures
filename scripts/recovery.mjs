@@ -22,6 +22,7 @@ const b = await chromium.launch({
   args: ["--mute-audio", "--enable-gpu"],
 });
 const failures = [];
+const departure = Promise.withResolvers();
 let phase = "lobby",
   offline,
   lostJoin = false,
@@ -38,6 +39,7 @@ async function page(ctx) {
     const body = r.request().postDataJSON();
     if (failedLeave && body.op === "leave") {
       failedLeave = false;
+      await departure.promise;
       return r.abort("failed");
     }
     const received = Date.now();
@@ -118,6 +120,7 @@ try {
   failedLeave = true;
   await leave(guest);
   await guest.reload();
+  departure.resolve();
   await tap(guest, "return");
   await btn(guest, "ready").waitFor();
   phase = "host gone before countdown";
