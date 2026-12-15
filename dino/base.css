@@ -272,7 +272,7 @@ svg {
     min-height: 44px;
   }
 }
-@media (max-width: 589px) {
+@media (max-width: 589px), (max-width: 739px) and (min-height: 641px) {
   .standalone #play:has(.dash-audio) .lobby:not(.champions) {
     max-height: calc(100% - max(85px, env(safe-area-inset-top) + 65px));
     top: calc(50% + max(30px, env(safe-area-inset-top) / 2 + 22px));
