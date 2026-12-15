@@ -117,7 +117,8 @@ test("private seats survive absence, host succession, late writes and mixed vers
   await send("release", 1, now + 44000, { dino: 2 });
   await expect(send("sync", 2, now + 45000)).rejects.toThrow(/closed/);
   await send("join", 3, now + 45000);
-  for (const i of [0, 1, 3]) await send("ready", i, now + 46000);
+  for (const i of [0, 1, 3])
+    await send("ready", i, now + 46000, { current: i === 3 ? 2 : i });
   const { start } = await send("start", 1, now + 47000);
   await expect(send("again", 1, start + 37500)).rejects.toThrow(/Wait/);
   await send("leave", 1, start + 39500);
@@ -130,7 +131,9 @@ test("private seats survive absence, host succession, late writes and mixed vers
   );
   await send("leave", 3, start + 61000);
   expect((await send("sync", 0, start + 62000)).final).toEqual(result.final);
-  expect((await send("again", 0, start + 63000)).players).toHaveLength(1);
+  const reset = await send("again", 0, start + 63000);
+  expect(reset.players).toHaveLength(1);
+  expect(reset.previous).toEqual([result.final]);
   expect(
     (await send("jump", 0, start + 64000, { at: 1234 })).players[0].jumps,
   ).toEqual([]);
@@ -150,14 +153,15 @@ test("a cup commits each leg once, keeps finishers and returns to fresh picks", 
     update(store, { rules: 4, op, key: keys[i], round, code, ...fields }, now);
   await send(1, "join");
   await send(2, "join");
-  await send(1, "choose", Date.now(), { dino: 0 });
-  await send(2, "choose", Date.now(), { dino: 0 });
-  await expect(send(0, "choose", Date.now(), { dino: 2 })).rejects.toThrow(
-    /swap/,
-  );
+  await send(1, "choose", Date.now(), { dino: 0, current: 1 });
+  await send(2, "choose", Date.now(), { dino: 0, current: 2 });
+  await expect(
+    send(0, "choose", Date.now(), { dino: 2, current: 0 }),
+  ).rejects.toThrow(/swap/);
   const swapped = await send(0, "choose", Date.now(), {
     dino: 2,
     accept: true,
+    current: 0,
   });
   expect(swapped.me).toBe(2);
   expect(
@@ -166,7 +170,14 @@ test("a cup commits each leg once, keeps finishers and returns to fresh picks", 
         p.wish === undefined && !p.ready,
     ),
   ).toBeTruthy();
-  for (let i = 0; i < 3; i++) await send(i, "ready");
+  await expect(send(2, "ready", Date.now(), { current: 2 })).rejects.toThrow(
+    /changed/,
+  );
+  await expect(
+    send(2, "choose", Date.now(), { current: 2, dino: 1 }),
+  ).rejects.toThrow(/changed/);
+  for (let i = 0; i < 3; i++)
+    await send(i, "ready", Date.now(), { current: 2 - i });
   let { start } = await send(0, "start");
   for (; round <= 3; round++) {
     const active = round === 1 ? [0, 1, 2] : [0, 1];
@@ -183,6 +194,10 @@ test("a cup commits each leg once, keeps finishers and returns to fresh picks", 
     expect(remote.history).toHaveLength(round);
     const next = await send(0, "again", start + 62000);
     expect(next.history).toHaveLength(round === 3 ? 0 : round);
+    if (round === 3) {
+      const late = await send(1, "sync", start + 62050);
+      expect(late.previous).toEqual(remote.history);
+    }
     expect(!!next.start).toBe(round !== 3);
     await expect(send(1, "leave", start + 62100)).rejects.toThrow(/changed/);
     start = next.start;

@@ -520,7 +520,7 @@ export function openDash(
     if (status) status.textContent = text;
   }
   function onlineMenu(code = previousCode()) {
-    const createRoom = `${standalone ? `<button class="gold cup" data-dash="cup">${icon(Trophy)} Sunday Championship</button><p class="cup-copy">Three climbs · One trophy</p>` : ""}<button class="${code ? "link" : standalone ? "glass" : "gold"}" data-dash="create">${code ? "Start a new room" : standalone ? "Create room · Quick race" : "Create room"}</button>`;
+    const createRoom = `${standalone ? `<button class="gold cup" data-dash="cup">${icon(Trophy)} Sunday Championship</button><p class="cup-copy">Three climbs · One trophy</p>` : ""}<button class="${code ? "link" : standalone ? "glass" : "gold"}" aria-label="Create room" data-dash="create">${code ? "Start a new room" : standalone ? "Create room · Quick race" : "Create room"}</button>`;
     menu = true;
     mode = "ready";
     view = "";
@@ -641,6 +641,21 @@ export function openDash(
       view = key;
       c = newClimb(false, selected, r.course);
       const swap = r.players.find((p) => p.wish === r.me);
+      const recap = r.previous;
+      const leaders = recap ? cupTable(recap) : [];
+      const previous = recap
+        ? `<details class="recap"><summary>Last ${r.cup ? "cup" : "race"} · ${
+            leaders[0].points
+              ? leaders
+                  .filter((row) => row.points === leaders[0].points)
+                  .map((row) => name(row.dino))
+                  .join(" + ")
+              : "Time’s up"
+          }</summary>
+        ${r.cup ? leaders.map((row) => `<div>${tag(row.dino)} · ${row.points} pts</div>`).join("") : ""}
+        ${recap.map((rows, index) => `<p>${r.cup ? climbs[index] : "Quick race"}</p>${rows.map((row) => `<div>${tag(row.dino)} · ${row.place ? (row.ticks / 10).toFixed(1) + "s" : row.progress + "%"} · ★ ${row.stars}</div>`).join("")}`).join("")}
+        </details>`
+        : "";
       const picker =
         '<div class="dino-options" aria-label="Choose your dinosaur">' +
         [0, 1, 2]
@@ -677,7 +692,7 @@ export function openDash(
       <div class="seats">${r.players.map((p) => `<div><b>${tag(p.dino)}${p.dino === r.me ? " · You" : ""}</b><span>${p.host ? "Host · " : ""}${p.away ? "Away" : p.ready ? "Ready ✓" : "Joined"}</span>${r.host && p.away ? `<button class="link" data-dash="release" data-dino="${p.dino}">Free seat</button>` : ""}</div>`).join("")}</div>
       ${r.lost ? '<button class="teal" data-dash="rejoin">Rejoin</button>' : action}
       <small class="room-status" role="status">${r.late ? "Reconnecting…" : swap ? name(swap.dino) + " wants to swap with you." : myself.wish !== undefined ? "Waiting for a swap. Tap your dinosaur to cancel." : !myself.ready ? "Your dinosaur runs in the front lane." : r.players.length < 2 ? "Share the code with your racers." : !all ? "Waiting for everyone to be ready…" : r.host ? "All ready!" : "Waiting for the host…"}</small>
-      <div class="room-footer">${standalone ? `<button class="link practice" data-dash="practice">${portrait(r.me)}${practiceDuck ? icon(ArrowDown) + "Duck" : icon(ArrowUp) + "Jump"}</button>` : ""}${closeButton}</div></div>`;
+      ${previous}<div class="room-footer">${standalone ? `<button class="link practice" data-dash="practice">${portrait(r.me)}${practiceDuck ? icon(ArrowDown) + "Duck" : icon(ArrowUp) + "Jump"}</button>` : ""}${closeButton}</div></div>`;
       return;
     }
     if (r.ms < 0) {

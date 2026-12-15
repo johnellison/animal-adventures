@@ -12,15 +12,25 @@ export type Room = {
   final?: (Score & { left: boolean })[];
   cup: boolean;
   history: Score[][];
+  previous?: Score[][];
 };
 const keyName = "dash-seat-v4";
 let memory = "";
-function readSeat() {
+// Keep a pending seat even if another invite was previously active.
+// Expired entries are ignored on read and pruned at the next write.
+function seats() {
+  let saved = memory;
   try {
-    return localStorage.getItem(keyName) || memory;
-  } catch {
-    return memory;
-  }
+    saved = localStorage.getItem(keyName) ?? "";
+  } catch {}
+  return saved.split("|").filter((value) => {
+    const [code, key, expires] = value.split(":");
+    return (
+      /^[A-HJ-NP-Z2-9]{8}$/.test(code) &&
+      /^[0-9a-f]{32}$/.test(key) &&
+      Number(expires) > Date.now()
+    );
+  });
 }
 function remember(value: string) {
   memory = value;
@@ -32,8 +42,7 @@ function remember(value: string) {
   }
 }
 export function previousCode() {
-  const [code, , expires] = readSeat().split(":");
-  return Number(expires) > Date.now() ? code : "";
+  return seats()[0]?.split(":")[0] ?? "";
 }
 class RoomFailure extends Error {}
 export function connectRoom(
@@ -42,9 +51,11 @@ export function connectRoom(
   notify: (message: string, fatal: boolean) => void,
   cup = false,
 ) {
-  const saved = previousCode();
   const key =
-    (code && saved === code && readSeat().split(":")[1]) ||
+    (code &&
+      seats()
+        .find((s) => s.startsWith(code + ":"))
+        ?.split(":")[1]) ||
     Array.from(crypto.getRandomValues(new Uint8Array(16)), (v) =>
       v.toString(16).padStart(2, "0"),
     ).join("");
@@ -61,9 +72,19 @@ export function connectRoom(
   const pending = new Set<number>();
   const elapsed = () => Math.floor(Date.now() + offset - (room?.start ?? 0));
   const forget = () => {
-    if (readSeat().startsWith(code + ":" + key + ":")) remember("");
+    remember(
+      seats()
+        .filter((s) => !s.startsWith(code + ":" + key + ":"))
+        .join("|"),
+    );
   };
-  const save = () => remember(code + ":" + key + ":" + (Date.now() + 5400000));
+  const save = () =>
+    remember(
+      [
+        code + ":" + key + ":" + (Date.now() + 5400000),
+        ...seats().filter((s) => !s.startsWith(code + ":")),
+      ].join("|"),
+    );
   async function call(op: string, at?: number, choice = dino, accept = false) {
     const start = Date.now();
     let data;
@@ -78,6 +99,7 @@ export function connectRoom(
           code,
           key,
           dino: choice,
+          current: room?.me,
           round: room?.round,
           at,
           accept,
@@ -163,7 +185,7 @@ export function connectRoom(
       });
     try {
       // Persist before joining so a lost response cannot strand this seat.
-      if (code && (!saved || saved === code)) save();
+      if (code) save();
       await call(code ? "join" : "create");
       if (closed || !room) return;
       save();
@@ -232,10 +254,12 @@ export function connectRoom(
   function close() {
     if (closed) return;
     stop();
-    if (room)
+    if (room) {
+      forget();
       void call("leave").catch(() => {
-        /* Retain the seat for recovery. */
+        if (!seats().some((s) => s.startsWith(code + ":"))) save();
       });
+    }
   }
   return { open, move, snapshot, close, call, stop };
 }

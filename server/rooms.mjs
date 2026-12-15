@@ -98,6 +98,16 @@ export async function update(store, request, now = Date.now()) {
     requireValue(me && !me.left, unavailable);
     if (modern && op === "leave")
       requireValue(round === room.round, "Race changed. Rejoin to leave.");
+    if (
+      modern &&
+      !room.start &&
+      round === room.round &&
+      (op === "ready" || op === "choose")
+    )
+      requireValue(
+        request.current === me.dino,
+        "Your dinosaur changed. Check your pick again.",
+      );
     const away = (p) => modern && now - p.seen >= absent;
     if (modern && (!me.seen || now - me.seen >= heartbeat)) {
       me.seen = now;
@@ -163,9 +173,10 @@ export async function update(store, request, now = Date.now()) {
     } else if (op === "choose" && !room.start && round === room.round) {
       requireValue([0, 1, 2].includes(dino), "Choose a dinosaur.");
       const other = players.find((p) => p.dino === dino);
-      if (modern && other && other !== me)
+      if (modern)
         requireValue(
-          !!request.accept === (other.wish === me.dino),
+          !!request.accept ===
+            (!!other && other !== me && other.wish === me.dino),
           "Picks changed. Check the swap again.",
         );
       if (other && other !== me && other.wish !== me.dino) {
@@ -250,6 +261,10 @@ export async function update(store, request, now = Date.now()) {
           now - room.created < lifetime - 70000,
           "Room expiring. Create a new race.",
         );
+      // A host can reset faster than the next poll reaches every screen.
+      // Retain one bounded, immutable recap until the next set finishes.
+      if (modern && !nextLeg)
+        room.previous = room.cup ? room.history : [room.final];
       if (room.cup && !nextLeg) room.history = [];
       delete room.final;
       room.round++;
@@ -280,6 +295,7 @@ export async function update(store, request, now = Date.now()) {
       final: room.final,
       cup: room.cup,
       history: room.history,
+      previous: room.start ? undefined : room.previous,
       players: room.players.map(
         ({ dino, jumps, ready, left, wish, leftAt, seen }, index) => ({
           host: index === 0,

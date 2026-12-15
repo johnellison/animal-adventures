@@ -84,6 +84,15 @@ try {
   await third.locator("input").fill("bad");
   await tap(third, "join");
   await text(third, "eight letters");
+  // Leave a previous seat remembered while losing a successful join response.
+  await tap(guest, "online");
+  await tap(guest, "create");
+  await btn(guest, "ready").waitFor();
+  await guest.reload();
+  await btn(guest, "return").waitFor();
+  await third.goto(invite);
+  await tap(third, "join");
+  await btn(third, "ready").waitFor();
   phase = "same tab invite and lost join";
   await guest.goto(invite);
   lostJoin = true;
@@ -91,7 +100,7 @@ try {
   await text(guest, "Can’t connect");
   await tap(guest, "join");
   await btn(guest, "ready").waitFor();
-  assert.equal(await guest.locator(".seats>div").count(), 2);
+  assert.equal(await guest.locator(".seats>div").count(), 3);
   phase = "duplicate tab";
   const copy = await page(c);
   await copy.goto(invite);
@@ -113,9 +122,7 @@ try {
   await btn(guest, "ready").waitFor();
   phase = "host gone before countdown";
   await host.close();
-  await third.goto(invite);
-  await tap(third, "join");
-  await btn(third, "ready").waitFor();
+
   phase = "full room without storage";
   const empty = await newContext();
   await empty.addInitScript(() =>
@@ -182,6 +189,8 @@ try {
   assert((await standings(host)) === (await standings(other)));
   await tap(other, "rematch");
   await btn(host, "ready").waitFor();
+  await host.locator(".recap summary").tap();
+  assert.equal(await host.locator(".recap div").count(), 3);
   phase = "free stale seat";
   other.once("dialog", (d) => d.accept());
   await tap(other, "release");
