@@ -32,6 +32,7 @@ for (const name of [
   "ridge.ts",
   "dragon.ts",
   "audio.ts",
+  "dashAudio.ts",
 ])
   include("src/" + name);
 for (const file of ["stage.ts", "base.css", "pages/index.astro"])

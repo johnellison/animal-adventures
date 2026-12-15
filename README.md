@@ -8,6 +8,8 @@ Solve 107 wildlife mysteries. Start in the Americas, meet dinosaurs and explore 
 
 [Play Dino Dash directly](https://dino-dash-mountain.vercel.app) to open the standalone dinosaur picker. Choose **Race solo** or **Play together**. Everyone in a room must use the same site. The standalone game has its own room service, so Wild Atlas room codes stay in Wild Atlas.
 
+The standalone game plays original music during races. Each Championship climb has its own tune. Use the music note on the menu or in the lobby to keep just the effects. The speaker mutes everything, including mid-race. Both settings are saved on this device when browser storage is available.
+
 In the standalone picker, **Solo · Family** opens solo settings. Family gives earlier jump cues. Expert makes Pip faster and narrows the timing window. Optional solo powers give T. rex a bigger boost over tall stacks, Velociraptor a golden flip and Triceratops one shield save. Powers are off by default and separate from best times. **Play together → One screen** rotates all three dinosaurs on one weekly course without a room service.
 
 In Wild Atlas, choose Dino Dash in the expedition room. Pick a T. rex, Velociraptor or Triceratops with the arrows. Tap Easy to switch to Expert for a quicker opponent. Start the race and your dinosaur runs uphill automatically. Beat Pip, the blue dinosaur, to the summit.

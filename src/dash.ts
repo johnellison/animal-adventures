@@ -1,6 +1,7 @@
 import {
   ArrowUp,
   Users,
+  Music2,
   Volume2,
   VolumeX,
   ArrowDown,
@@ -30,6 +31,7 @@ import {
 } from "./climb";
 import { dashScene, racers } from "./dashScene";
 import { sideQuest } from "./stage";
+import { dashAudio } from "./dashAudio";
 import * as audio from "./audio";
 import "./dash.css";
 import { connectRoom, previousCode } from "./online";
@@ -104,6 +106,12 @@ export function openDash(
 
   const marks = ["●", "▲", "◆"];
   const tag = (i: number) => marks[i] + " " + racers[i].name;
+  const track = standalone ? dashAudio() : undefined;
+  let celebrated = -1;
+  const controls = () =>
+    track
+      ? `<div class="dash-audio"><button class="glass round" aria-label="Race music" title="Race music" data-dash="music" aria-pressed="${track.music}">${icon(Music2)}</button>${soundButton()}</div>`
+      : "";
   const soundButton = () =>
     `<button class="glass round" aria-label="Sound" data-dash="sound" aria-pressed="${audio.sound}">${soundIcon()}</button>`;
   function invite() {
@@ -130,7 +138,14 @@ export function openDash(
   const events = new AbortController();
   const options = { signal: events.signal };
   window.addEventListener("hashchange", invite, options);
-  window.addEventListener("pagehide", () => network?.stop(), options);
+  window.addEventListener(
+    "pagehide",
+    () => {
+      track?.hush();
+      network?.stop();
+    },
+    options,
+  );
   window.addEventListener(
     "pageshow",
     (e) => {
@@ -148,8 +163,9 @@ export function openDash(
     icon(Pause) +
     "</button>";
   const top = (extra = "") =>
-    '<div class="dash-top">' + home + extra + "</div>";
+    '<div class="dash-top">' + home + (extra || controls()) + "</div>";
   function leave() {
+    track?.close();
     network?.close();
     closed = true;
     events.abort();
@@ -158,6 +174,7 @@ export function openDash(
     exit();
   }
   function error() {
+    track?.hush();
     network?.stop();
     network = undefined;
     loaded = false;
@@ -171,6 +188,7 @@ export function openDash(
     return icon(audio.sound ? Volume2 : VolumeX);
   }
   function ready() {
+    track?.hush();
     mode = "ready";
     relay = undefined;
     environment = 0;
@@ -186,7 +204,7 @@ export function openDash(
     const level = `<button class="glass" data-dash="${standalone ? "setup" : "level"}" aria-pressed="${c.expert}">${standalone ? "Solo · " + (c.expert ? "Expert" : "Family") : c.expert ? "Expert" : "Easy"}</button>`;
     panel.innerHTML =
       (standalone
-        ? `<div class="dash-top">${level}<button class="glass round" aria-label="Sound" aria-pressed="${audio.sound}" data-dash="sound">${soundIcon()}</button></div>`
+        ? `<div class="dash-top">${level}${controls()}</div>`
         : top(party)) +
       `<div class="dash-title"><h2>Dino <em>Dash</em></h2>
       <p>${standalone ? "Race to the summit!" : "Beat Pip to the summit!"}</p></div>
@@ -240,6 +258,7 @@ export function openDash(
     "</div>";
   function run() {
     if (!loaded) return;
+    track?.start(c, mode === "paused");
     mode = "run";
     panel.innerHTML =
       top(
@@ -435,6 +454,7 @@ export function openDash(
   }
   function stop() {
     if (mode !== "run" || network) return;
+    track?.hush();
     mode = "paused";
     panel.innerHTML =
       top() +
@@ -492,6 +512,7 @@ export function openDash(
     }
   }
   function end() {
+    track?.finish(false);
     mode = "end";
     if (relay) {
       relay.results.push(c);
@@ -505,7 +526,7 @@ export function openDash(
         localStorage.setItem("wild-atlas-dash", String(best));
       } catch {}
     }
-    if (c.won) audio.success();
+    if (!standalone && c.won) audio.success();
     panel.innerHTML =
       top() +
       confetti +
@@ -539,6 +560,8 @@ export function openDash(
     (find("input") as HTMLInputElement).value = code;
   }
   function disconnect() {
+    track?.hush();
+    celebrated = -1;
     network?.close();
     network = undefined;
     others = undefined;
@@ -700,6 +723,7 @@ export function openDash(
       others = undefined;
       c = newClimb(false, selected, r.course);
       const seconds = Math.ceil(-r.ms / 1000);
+      if (!view.startsWith("count")) track?.hush();
       if (view === "count" + seconds) return;
       view = "count" + seconds;
       panel.innerHTML = `<div class="dash-sheet countdown">${r.cup ? `<p>Climb ${leg + 1} of 3</p><h2>${climbs[leg]}</h2>` : ""}<strong>${seconds}</strong><p>You’re ${tag(r.me)}. Race in the front lane!<br/>Jump the logs. Duck the dragon!<br/>Tap or press Space for both.</p></div>`;
@@ -722,6 +746,12 @@ export function openDash(
       view = key;
       mode = "end";
       const last = r.cup && r.history.length === 3;
+      if (celebrated !== r.round) {
+        celebrated = r.round;
+        if (last && r.history.some((rows) => rows.some((row) => row.place)))
+          track?.finish(true);
+        else if (!c.done) track?.hush();
+      }
       const table = r.cup ? cupTable(r.history) : [];
       const champs = table.filter(
         (row) => row.points > 0 && row.points === table[0].points,
@@ -792,6 +822,7 @@ export function openDash(
       if (c.done) end();
       else stats();
     }
+    if (mode === "run") track?.tick(c, environment);
     world!.render(
       renderer,
       c,
@@ -820,6 +851,7 @@ export function openDash(
   function move() {
     if (mode !== "run" || c.done || c.queued || c.jump || c.duck || c.caught)
       return;
+    track?.unlock(audio.sound);
     if (network) void network.move();
     else act(c);
   }
@@ -830,11 +862,19 @@ export function openDash(
       const target = (e.target as HTMLElement).closest<HTMLElement>(
         "[data-dash]",
       );
+      if (target?.dataset.dash !== "sound") track?.unlock(audio.sound);
       switch (target?.dataset.dash) {
+        case "music":
+          track?.toggleMusic();
+          target.setAttribute("aria-pressed", String(track?.music));
+          if (track?.music) track.cue("pick", selected);
+          break;
         case "sound":
           audio.toggle();
+          track?.unlock(audio.sound);
           target.innerHTML = soundIcon();
           target.setAttribute("aria-pressed", String(audio.sound));
+          if (mode === "run" && e.detail) target.blur();
           break;
         case "home":
           if (network && !window.confirm("Leave the race?")) return;
@@ -869,6 +909,7 @@ export function openDash(
           void request("choose", selected);
           break;
         case "practice": {
+          track?.cue(practiceDuck ? "duck" : "jump", selected);
           const face = target.querySelector("svg")!;
           if (!reduce.matches)
             face.animate(
@@ -944,6 +985,7 @@ export function openDash(
         case "next":
           selected = (selected + (target.dataset.dash === "next" ? 1 : 2)) % 3;
           ready();
+          track?.cue("pick", selected);
           find('[data-dash="' + target.dataset.dash + '"]').focus({
             preventScroll: true,
           });
@@ -1007,6 +1049,11 @@ export function openDash(
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (
+        e.code === "Space" &&
+        (e.target as HTMLElement)?.closest?.('[data-dash="sound"]')
+      )
+        return;
       if (mode === "run" && ["Space", "ArrowUp"].includes(e.code)) {
         e.preventDefault();
         if (!e.repeat) move();
@@ -1028,7 +1075,10 @@ export function openDash(
   document.addEventListener(
     "visibilitychange",
     () => {
-      if (document.hidden) stop();
+      if (document.hidden) {
+        track?.hush();
+        stop();
+      }
     },
     options,
   );
