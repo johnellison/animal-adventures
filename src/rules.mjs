@@ -142,6 +142,15 @@ export function newClimb(
     caveEnd: 0,
     tunnels: 0,
     ice: false,
+    items: true,
+    item: "",
+    surge: 0,
+    boosts: 0,
+    fiery: false,
+    burning: false,
+    scorch: 0,
+    evaded: 0,
+    pipScorch: 0,
     shots: 0,
     frozen: 0,
     immune: 0,
@@ -173,6 +182,21 @@ export function danger(c) {
 // A blue star can be banked until a rival is in range. Extra pickups
 // still count toward the ordinary star score, with no ammo stacking.
 export const iceStations = [1, 6, 10, 15, 19];
+// Each track has one shared pickup sequence. Catching a star always
+// scores, but it never overwrites an item the player is saving.
+export const boostStations = [3, 8, 13, 17, 21];
+export const fireStations = [5, 11, 16, 20];
+/** @param {ReturnType<typeof newClimb>} c */
+export function held(c) {
+  return c.ice ? "ice" : c.item;
+}
+/** @param {ReturnType<typeof newClimb>} c @param {number} index */
+export function pickup(c, index) {
+  if (iceStations.includes(index)) return "ice";
+  if (c.items && boostStations.includes(index)) return "boost";
+  if (c.items && fireStations.includes(index)) return "fire";
+  return "";
+}
 export const flightTime = 1.05;
 const freezeTime = 0.85;
 /** @param {ReturnType<typeof newClimb>} c */
@@ -220,16 +244,24 @@ export function dive(c, racers = []) {
 /** @param {ReturnType<typeof newClimb>} c
  * @param {ReturnType<typeof newClimb>[]} [rivals] */
 export function fire(c, rivals) {
-  if (!c.ice || c.frozen || c.done || c.flight || c.caught) return;
+  const power = held(c);
+  if (!power || c.frozen || c.done || c.flight || c.caught) return;
+  if (power === "boost") {
+    c.item = "";
+    c.surge = 2.6;
+    c.boosts++;
+    c.scorch = 0;
+    if (c.blocked) leap(c);
+    return;
+  }
   if (rivals) {
     // Prefer the closest runner in front. A leader can fire back.
     // Stable ties make the choice independent of host and lane ordering.
     const rank = (/** @type {ReturnType<typeof newClimb>} */ r) =>
       Math.abs(r.distance - c.distance) +
       (r.distance < c.distance ? finish + 1 : 0);
-    // At maximum boost a ball can travel for just under eight metres
-    // of running. Keep the star if either runner could exit mid-flight.
-    const exitMargin = stride * 1.22 * flightTime;
+    // Allow for a rival starting a super boost during flight.
+    const exitMargin = stride * (c.items ? 1.7 : 1.22) * flightTime;
     const victim = rivals
       .filter(
         (r) =>
@@ -241,16 +273,19 @@ export function fire(c, rivals) {
           !r.done &&
           !r.immune &&
           !r.incoming &&
-          r.distance < finish - 9,
+          r.distance < finish - Math.max(9, exitMargin),
       )
       .sort((a, b) => rank(a) - rank(b) || a.dino - b.dino)[0];
     if (!victim) return;
     victim.incoming = flightTime;
+    victim.burning = power === "fire";
     c.target = victim.dino;
   } else {
     if (underground(c) || c.rival >= finish - 9) return;
     c.target = 4;
   }
+  c.fiery = power === "fire";
+  c.item = "";
   c.ice = false;
   c.shots++;
   c.flight = flightTime;
@@ -285,15 +320,29 @@ export function advanceClimb(c, duration) {
   const rivalTime = c.expert ? 68.8 : 80;
   while (duration > 0 && !c.done) {
     const dt =
-      c.blocked && !c.incoming && !c.frozen && !c.flight && !c.pipFrozen
+      c.blocked &&
+      !c.incoming &&
+      !c.frozen &&
+      !c.flight &&
+      !c.pipFrozen &&
+      !c.pipScorch
         ? duration
         : Math.min(duration, 1 / 100);
     duration -= dt;
     c.seconds += dt;
     if (c.flight) {
       c.flight = Math.max(0, c.flight - dt);
-      if (!c.flight && c.target === 4) c.pipFrozen = freezeTime;
+      if (!c.flight && c.target === 4) {
+        if (c.fiery) c.pipScorch = 1.4;
+        else c.pipFrozen = freezeTime;
+      }
     }
+    if (c.pipScorch) {
+      c.pipDelay += 0.35 * Math.min(dt, c.pipScorch);
+      c.pipScorch = Math.max(0, c.pipScorch - dt);
+    }
+    c.scorch = Math.max(0, c.scorch - dt);
+    c.evaded = Math.max(0, c.evaded - dt);
     if (c.pipFrozen) {
       c.pipDelay += Math.min(c.pipFrozen, dt);
       c.pipFrozen = Math.max(0, c.pipFrozen - dt);
@@ -303,7 +352,10 @@ export function advanceClimb(c, duration) {
     if (c.incoming) {
       c.incoming = Math.max(0, c.incoming - dt);
       if (!c.incoming) {
-        c.frozen = freezeTime;
+        if (c.burning) {
+          if (jumpHeight(c.jump / airtime) > 0.4 || c.surge) c.evaded = 0.88;
+          else c.scorch = 1.4;
+        } else c.frozen = freezeTime;
         c.immune = 5;
       }
     }
@@ -320,6 +372,7 @@ export function advanceClimb(c, duration) {
       c.caught = Math.max(0, c.caught - dt);
       continue;
     }
+    c.surge = Math.max(0, c.surge - dt);
     c.jump = Math.max(0, c.jump - dt);
     c.boost = Math.max(0, c.boost - dt);
     if (c.blocked) continue;
@@ -330,8 +383,19 @@ export function advanceClimb(c, duration) {
       c.queued = false;
       leap(c);
     }
+    // The boost handles the next takeoff for a young racer. Fire slows
+    // ground speed only so it cannot spoil a jump already in progress.
+    const ahead = c.logs[c.passed] - c.distance;
+    if (c.surge && !c.jump && !c.duck && ahead > 0 && ahead <= 6.45) leap(c);
     const before = c.distance;
-    c.distance += dt * stride * (c.boost ? 1.22 : 1);
+    const speed = c.surge
+      ? 1.7
+      : c.scorch && !c.jump
+        ? 0.72
+        : c.boost
+          ? 1.22
+          : 1;
+    c.distance += dt * stride * speed;
     if (c.distance >= c.attacks[c.dragon]) {
       c.dragon++;
       if (underground(c)) {
@@ -361,8 +425,9 @@ export function advanceClimb(c, duration) {
       }
       const atLog = c.jump - (at - c.distance) / stride;
       if (
+        !c.surge &&
         jumpHeight(atLog / airtime) * (c.spring ? 1.5 : 1) <
-        0.42 + (count - 1) * 0.33
+          0.42 + (count - 1) * 0.33
       ) {
         c.streak = 0;
         c.stumbled = true;
@@ -381,9 +446,13 @@ export function advanceClimb(c, duration) {
       }
       c.stumbled = false;
       c.passed++;
-      if (jumpHeight(c.jump / airtime) > 0.4) {
+      if (c.surge || jumpHeight(c.jump / airtime) > 0.4) {
         c.stars++;
-        if (iceStations.includes(c.passed - 1)) c.ice = true;
+        const power = pickup(c, c.passed - 1);
+        if (!held(c)) {
+          if (power === "ice") c.ice = true;
+          else c.item = power;
+        }
         if (c.sweet) c.precise++;
         c.boost = c.sweet ? 1.22 : 0.85;
         if (c.spring) c.boost += 0.4;
@@ -417,8 +486,8 @@ export function raceReplay() {
   let racers = [];
   /** @type {number[]} */
   let clocks = [];
-  /** @param {import("./climb").Entrant[]} players @param {number} ms @param {number} course @param {boolean} [shelter] */
-  return (players, ms, course, shelter = true) => {
+  /** @param {import("./climb").Entrant[]} players @param {number} ms @param {number} course @param {boolean} [shelter] @param {boolean} [items] */
+  return (players, ms, course, shelter = true, items = shelter) => {
     const now = Math.min(ms, timeout);
     const limits = players.map((p) => Math.min(now, p.leftAt ?? Infinity));
     const events = players.flatMap((p, index) =>
@@ -430,6 +499,7 @@ export function raceReplay() {
     );
     const signature = JSON.stringify([
       shelter,
+      items,
       course,
       players.map((p) => [p.dino, p.leftAt]),
       events,
@@ -439,6 +509,7 @@ export function raceReplay() {
       racers = players.map((p) => ({
         ...newClimb(false, p.dino, course),
         shelter,
+        items,
       }));
       clocks = players.map(() => 0);
       events.sort(
@@ -474,9 +545,9 @@ export function raceReplay() {
 export const standings = raceReplay();
 
 // Round only the final replay. Tied tenths share a place and its points.
-/** @param {import("./climb").Entrant[]} players @param {number} course @param {boolean} [shelter] */
-export function score(players, course, shelter = true) {
-  const runners = raceReplay()(players, timeout, course, shelter);
+/** @param {import("./climb").Entrant[]} players @param {number} course @param {boolean} [shelter] @param {boolean} [items] */
+export function score(players, course, shelter = true, items = shelter) {
+  const runners = raceReplay()(players, timeout, course, shelter, items);
   return runners
     .map((r) => {
       const ticks = Math.round(r.seconds * 10);

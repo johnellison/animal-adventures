@@ -47,6 +47,8 @@ const chords = [
 ];
 const hz = (note: number) => 440 * 2 ** ((note - 69) / 12);
 export type Cue =
+  | "fireball"
+  | "surge"
   | "ice"
   | "cave"
   | "spring"
@@ -206,6 +208,16 @@ export function instruments(ctx: BaseAudioContext, output: GainNode) {
       case "pick":
         bell(t, [62, 69, 66, 57][dino], 0.058, 0.69);
         break;
+      case "fireball":
+        voice(t, 180, 0.4, 0.042, 0.025, 65, "triangle");
+        air(t, 0.45, 0.071, 1300, 190);
+        break;
+      case "surge":
+        air(t, 0.46, 0.055, 270, 1600);
+        [62, 69, 74, 78].forEach((note, i) =>
+          bell(t + i * 0.065, note, 0.034, 0.55),
+        );
+        break;
       case "ice":
         air(t, 0.25, 0.055, 460, 1900);
         bell(t + 0.06, 83, 0.036, 0.4);
@@ -327,6 +339,7 @@ export function dashAudio() {
       blocked: c.blocked,
       star: c.stars,
       shots: c.shots,
+      boosts: c.boosts,
       tunnels: c.tunnels,
       attack: c.dragon,
       seconds: c.seconds,
@@ -355,7 +368,8 @@ export function dashAudio() {
     if (!output) return;
     // Only the local runner makes sounds. Drop old events on a replay correction.
     if (c.seconds >= before.seconds && c.seconds - before.seconds < 0.4) {
-      if (now.shots > before.shots) cue("ice");
+      if (now.shots > before.shots) cue(c.fiery ? "fireball" : "ice");
+      if (now.boosts > before.boosts) cue("surge");
       if (now.tunnels > before.tunnels) cue("cave");
       if (now.jump && !before.jump) cue(c.spring ? "spring" : "jump", c.dino);
       if (now.duck && !before.duck) cue("duck", c.dino);

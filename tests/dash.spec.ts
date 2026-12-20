@@ -5,6 +5,8 @@ import {
   dive,
   underground,
   fire,
+  held,
+  pickup,
   iceStations,
   flightTime,
   raceReplay,
@@ -361,4 +363,87 @@ test("a late cave command changes shared ice outcomes without changing old races
   expect(replay([a, b], t + 1200, 18, false)[1].frozen).toBeGreaterThan(0);
   b.tunnels[0] = t;
   expect(replay([a, b], t + 1200, 18)[0].ice).toBe(true);
+});
+
+test("one saved item survives later pickups, and boost works without a target", () => {
+  const c = newClimb(false, 0, 0);
+  const collect = (index: number) => {
+    c.passed = index;
+    c.distance = c.logs[index] - 0.01;
+    c.dragon = c.attacks.filter((at) => at < c.distance).length;
+    c.jump = 0.7;
+    advanceClimb(c, 0.02);
+  };
+  expect(pickup(c, 3)).toBe("boost");
+  collect(3);
+  expect(held(c)).toBe("boost");
+  collect(5);
+  expect(c.stars).toBe(2);
+  expect(held(c)).toBe("boost");
+  fire(c, []);
+  fire(c, []);
+  expect(held(c)).toBe("");
+  expect(c.boosts).toBe(1);
+  expect(c.shots).toBe(0);
+  const start = c.distance;
+  advanceClimb(c, 1);
+  expect(c.distance - start).toBeGreaterThan(9);
+  advanceClimb(c, 2);
+  expect(c.surge).toBe(0);
+});
+
+test("fire slows ground speed briefly and a jump or super boost evades it", () => {
+  for (const response of ["run", "jump", "boost"]) {
+    const shooter = newClimb(false, 0, 0);
+    const target = newClimb(false, 1, 0);
+    shooter.item = "fire";
+    fire(shooter, []);
+    expect(held(shooter)).toBe("fire");
+    fire(shooter, [target]);
+    expect(held(shooter)).toBe("");
+    expect(target.incoming).toBe(flightTime);
+    advanceClimb(target, 0.5);
+    if (response === "jump") act(target);
+    if (response === "boost") {
+      target.item = "boost";
+      fire(target, [shooter]);
+    }
+    advanceClimb(target, flightTime - 0.4);
+    expect(target.frozen).toBe(0);
+    if (response === "run") {
+      expect(target.scorch).toBeGreaterThan(0);
+      const at = target.distance;
+      advanceClimb(target, 0.5);
+      expect(target.distance - at).toBeLessThan(3);
+      expect(target.distance).toBeGreaterThan(at);
+      advanceClimb(target, 1);
+      expect(target.scorch).toBe(0);
+    } else {
+      expect(target.evaded).toBeGreaterThan(0);
+      expect(target.scorch).toBe(0);
+    }
+  }
+});
+
+test("the same recorded inputs use only the available items for that race", () => {
+  // Course zero. Use Right just after collecting the second, fourth and sixth stars.
+  const player = {
+    dino: 0,
+    ready: true,
+    left: false,
+    jumps: [1940, 4800, 7200, 8580, 10700, 15860],
+    shots: [5680, 11840, 16860],
+  };
+  const rival = { dino: 1, ready: true, left: false, jumps: [] };
+  const replay = raceReplay();
+  const [modern, hit] = replay([player, rival], 18000, 0, true, true);
+  expect(modern.boosts).toBe(1);
+  expect(modern.shots).toBe(2);
+  expect(modern.fiery).toBe(true);
+  expect(hit.scorch).toBeGreaterThan(0);
+  const [previous] = replay([player, rival], 18000, 0, true, false);
+  expect(previous.boosts).toBe(0);
+  expect(previous.shots).toBe(1);
+  expect(previous.fiery).toBe(false);
+  expect(replay([rival, player], 18000, 0, true, true)).toEqual([hit, modern]);
 });

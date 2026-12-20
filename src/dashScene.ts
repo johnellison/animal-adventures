@@ -40,6 +40,13 @@ export const racers = [
   { model: "Parasaurolophus", name: "Pip", colour: 0x20609c, accent: 0x45bfdf },
 ];
 const loader = new GLTFLoader();
+const flare = new T.MeshBasicMaterial({ color: 0xff4320 });
+const amber = new T.MeshBasicMaterial({ color: 0xffa719 });
+const flash = new T.MeshBasicMaterial({ color: 0xfff69b });
+const spark = new T.OctahedronGeometry(1);
+function strideRate(c: Climb) {
+  return c.surge ? 1.55 : c.scorch && !c.jump ? 0.72 : c.boost ? 1.22 : 1;
+}
 async function dinosaur(index: number) {
   const skin = racers[index];
   const armor = index === 3 ? ankylosaurus() : undefined;
@@ -95,6 +102,12 @@ async function dinosaur(index: number) {
   ice.scale.set(2.72, 1.69, 1.36);
   ice.visible = false;
   base.add(body, shadow, ice);
+  const streaks = Array.from({ length: 4 }, () => {
+    const streak = new T.Mesh(spark, amber);
+    streak.visible = false;
+    base.add(streak);
+    return streak;
+  });
   const badge = new T.Group();
   const sides = [32, 3, 4, 5, 6][index];
   for (const [size, color, z] of [
@@ -132,6 +145,7 @@ async function dinosaur(index: number) {
     smooth = false,
     reduce = false,
     frozen = !!state?.frozen,
+    scorched = !!state?.scorch,
   ) {
     // Ease corrections from delayed remote inputs without changing scores.
     if (smooth && Math.abs(base.position.x - x) < 14)
@@ -175,6 +189,21 @@ async function dinosaur(index: number) {
     run.timeScale = run.getClip().duration * 2.05 * rate * (air ? 0.53 : 1);
     ice.visible = frozen;
     ice.position.y = lift + 1;
+    const surge = !!state?.surge;
+    for (const [i, streak] of streaks.entries()) {
+      streak.visible =
+        !!rate && !frozen && (surge || scorched) && (!reduce || i < 2);
+      if (!streak.visible) continue;
+      const t = reduce ? 0.5 : ((state?.seconds ?? x / 6) * 2.3 + i * 0.31) % 1;
+      const size = 0.07 + (1 - t) * 0.047;
+      streak.material = surge ? (i % 2 ? flash : amber) : i % 2 ? amber : flare;
+      streak.scale.set(surge ? 1.13 - 0.4 * t : size, size * 0.72, size * 0.75);
+      streak.position.set(
+        -1.28 - (surge ? 1.7 : 0.48) * t,
+        lift + 0.26 + i * 0.32 + (surge ? 0 : t * 0.38),
+        0.56,
+      );
+    }
     if (!frozen) {
       mixer.update(dt);
       armor?.animate(dt, rate, air);
@@ -372,9 +401,7 @@ export function dashScene() {
       running && !c.done
         ? c.blocked || c.caught
           ? 0
-          : c.boost
-            ? 1.22
-            : 1
+          : strideRate(c)
         : c.done && coast < 0.9
           ? 1 - coast * 0.6
           : 0,
@@ -396,9 +423,7 @@ export function dashScene() {
           competitors.length === 1 ? -1.55 : -0.16 - i * 2.06,
           other.jump / airtime,
           running && !other.done && !other.blocked && !other.caught
-            ? other.boost
-              ? 1.22
-              : 1
+            ? strideRate(other)
             : 0,
           dt,
           other,
@@ -418,6 +443,7 @@ export function dashScene() {
         false,
         reduce,
         !!c.pipFrozen,
+        !!c.pipScorch,
       );
     }
     steps.forEach(
@@ -466,14 +492,29 @@ export function dashScene() {
           const t = 1 - r.flight / flightTime - i * 0.04;
           if (t < 0 || (reduce && i > 0)) return;
           ball.visible = true;
+          ball.material = r.fiery
+            ? i === 0
+              ? amber
+              : i < 3
+                ? flash
+                : flare
+            : i % 2
+              ? blue
+              : frost;
           ball.position.lerpVectors(from, to, t);
-          if (!reduce) ball.position.y += 1.24 * Math.sin(t * Math.PI);
+          if (r.fiery) {
+            // Skim the fireball along the road so a jump visibly clears it.
+            ball.position.y =
+              altitude(ball.position.x) +
+              0.62 +
+              (reduce ? 0 : 0.18 * Math.sin(t * Math.PI));
+          } else if (!reduce) ball.position.y += 1.24 * Math.sin(t * Math.PI);
         });
       }
     }
     for (const [
       i,
-      { star, pile, marker, launch, objects },
+      { star, emblem, pile, marker, launch, objects },
     ] of hurdles.entries()) {
       const at = c.logs[i];
       marker.visible = !ceremony && at - x > -16 && at - x < 38;
@@ -494,7 +535,12 @@ export function dashScene() {
       }
       for (let h = 0; h < pile.length; h++)
         pile[h].visible = kind === "log" && h < c.stacks[i];
-      star.visible = i >= c.passed;
+      if (emblem) {
+        emblem.visible = c.items && i >= c.passed;
+        emblem.position.copy(star.position);
+        emblem.rotation.y = -0.48 + (reduce ? 0 : 0.16 * Math.sin(time * 2.4));
+      }
+      star.visible = i >= c.passed && !(c.items && emblem);
       star.rotation.y = -0.48 + (reduce ? 0 : Math.sin(time * 2.4) * 0.55);
       star.rotation.z = reduce ? 0 : Math.sin(time * 2.6) * 0.08;
     }

@@ -1102,3 +1102,21 @@
   stroke: #81fff4;
   stroke-width: 8;
 }
+.ice-key[data-item="fire"] {
+  background: #a82717;
+  color: #fff9e8;
+}
+.ice-key[data-item="boost"] {
+  background: #ffe04d;
+  color: #382507;
+}
+@media (max-width: 390px) {
+  .dash-bottom .race-actions .ice-key {
+    gap: 0.2em;
+    padding-inline: 0.32em;
+  }
+  .dash-bottom .race-actions [data-dash="jump"] {
+    gap: 0.32em;
+    width: min(43vw, 100vw - 210px);
+  }
+}

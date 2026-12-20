@@ -4,6 +4,7 @@ export type Room = {
   code: string;
   version: number;
   shelter?: boolean;
+  items?: boolean;
   course: number;
   round: number;
   start: number;
@@ -119,6 +120,7 @@ export function connectRoom(
         body: JSON.stringify({
           rules: 6,
           shelter: true,
+          items: true,
           resume:
             op === "join" && prior && prior.split(":")[1] === key
               ? prior.split(":").length === 3

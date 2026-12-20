@@ -290,3 +290,44 @@ test("cave protection changes only at the next race after the last player refres
   expect(resumed.round).toBe(next.round);
   expect(resumed.shelter).toBe(true);
 });
+
+test("new pickups wait for every player to update and the next starting line", async () => {
+  const store = storage(),
+    key = "a".repeat(32),
+    guest = "b".repeat(32);
+  const current = { rules: 6, shelter: true, items: true };
+  const { code } = await update(store, {
+    ...current,
+    op: "create",
+    key,
+    cup: true,
+  });
+  const send = (op: string, who: string, now = Date.now(), items = true) =>
+    update(
+      store,
+      {
+        ...current,
+        op,
+        code,
+        key: who,
+        round: 1,
+        current: who === key ? 0 : 1,
+        items,
+      },
+      now,
+    );
+  await send("join", guest, Date.now(), false);
+  await send("ready", key);
+  await send("ready", guest, Date.now(), false);
+  const first = await send("start", key);
+  expect(first.shelter).toBe(true);
+  expect(first.items).toBe(false);
+  expect((await send("join", guest, first.start + 500)).items).toBe(false);
+  await send("sync", guest, first.start + timeout + 2200);
+  const second = await send("again", key, first.start + timeout + 3000);
+  expect(second.items).toBe(true);
+  await expect(send("join", guest, second.start + 200, false)).rejects.toThrow(
+    /Busy.*Refresh/,
+  );
+  expect((await send("join", guest, second.start + 600)).items).toBe(true);
+});

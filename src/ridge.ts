@@ -1,5 +1,11 @@
 import * as T from "three";
-import { finish, stationCount, iceStations } from "./climb";
+import {
+  finish,
+  stationCount,
+  iceStations,
+  boostStations,
+  fireStations,
+} from "./climb";
 
 // The same continuous surface positions the runners, track and scenery.
 export function altitude(x: number) {
@@ -557,6 +563,72 @@ export function ridge(scene: T.Scene) {
   });
   const halo = new T.TorusGeometry(0.96, 0.055, 6, 36);
   const shine = new T.MeshBasicMaterial({ color: 0xecffff });
+  // Give each power a silhouette readable in the small portrait camera.
+  // Copies share all geometry and materials, including the recessed backing.
+  const backing = new T.CircleGeometry(0.95, 36);
+  const midnight = new T.MeshBasicMaterial({ color: 0x17243e });
+  const yellow = new T.MeshBasicMaterial({ color: 0xffe239 });
+  const ember = new T.MeshBasicMaterial({ color: 0xff4520 });
+  function emblem(points: number[][], flame: boolean) {
+    const shape = new T.Shape();
+    for (const [i, [x, y]] of points.entries()) {
+      if (i) shape.lineTo(x, y);
+      else shape.moveTo(x, y);
+    }
+    shape.closePath();
+    const group = new T.Group();
+    const icon = new T.Mesh(
+      new T.ExtrudeGeometry(shape, {
+        depth: 0.09,
+        bevelThickness: 0.02,
+        bevelSize: 0.025,
+        bevelSegments: 1,
+      }),
+      flame ? ember : yellow,
+    );
+    icon.position.z = 0.04;
+    const rim = new T.Mesh(halo, flame ? ember : yellow);
+    rim.scale.z = 1.8;
+    group.add(new T.Mesh(backing, midnight), rim, icon);
+    if (flame) {
+      const core = new T.Mesh(icon.geometry, yellow);
+      core.position.set(0, -0.25, 0.18);
+      core.scale.set(0.55, 0.55, 0.28);
+      group.add(core);
+    }
+    return group;
+  }
+  const bolt = emblem(
+    [
+      [0.02, 0.74],
+      [0.45, 0.74],
+      [0.1, 0.14],
+      [0.56, 0.14],
+      [-0.28, -0.79],
+      [-0.08, -0.12],
+      [-0.52, -0.12],
+    ],
+    false,
+  );
+  const blaze = emblem(
+    [
+      [-0.46, 0.37],
+      [-0.24, 0.14],
+      [-0.15, 0.47],
+      [-0.2, 0.8],
+      [0.16, 0.53],
+      [0.33, 0.17],
+      [0.47, 0.36],
+      [0.61, -0.1],
+      [0.55, -0.44],
+      [0.32, -0.66],
+      [0, -0.75],
+      [-0.35, -0.67],
+      [-0.57, -0.41],
+      [-0.61, -0.1],
+    ],
+    true,
+  );
   const stripe = new T.BoxGeometry(1, 0.045, 1.65);
   const stripeMaterial = new T.MeshBasicMaterial({ color: 0xffdf53 });
   // Share prototype geometry and materials. Only make one visible prop
@@ -672,12 +744,18 @@ export function ridge(scene: T.Scene) {
     if (icy) star.add(new T.Mesh(halo, shine));
     star.position.set(0, 2.87, 1.55);
     marker.add(star);
+    const emblem = boostStations.includes(i)
+      ? bolt.clone()
+      : fireStations.includes(i)
+        ? blaze.clone()
+        : undefined;
+    if (emblem) marker.add(emblem);
     const objects = Object.entries(props).map(([kind, prop]) => {
       const object = prop.clone();
       marker.add(object);
       return { kind, object };
     });
-    return { star, pile, marker, launch, objects };
+    return { star, emblem, pile, marker, launch, objects };
   });
   // Reuse a single set of scenery and lights across visits and rematches.
   const weather = [new T.Group(), new T.Group(), new T.Group()];

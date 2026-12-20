@@ -1,6 +1,8 @@
 import {
   ArrowUp,
   Snowflake,
+  Flame,
+  Zap,
   Users,
   Music2,
   Volume2,
@@ -30,7 +32,8 @@ import {
   dive,
   fire,
   underground,
-  iceStations,
+  pickup,
+  held,
   cupTable,
   type Score,
   timeout,
@@ -228,7 +231,7 @@ export function openDash(
         <button data-dash="next" aria-label="Next dinosaur">${icon(ChevronRight)}</button>
       </div>
       <div class="dash-launch">
-        <p>${tricks ? skills[selected] : "Space to jump or duck."}<br/>↓ Cave · Catch a blue star, then → Ice</p>
+        <p>${tricks ? skills[selected] : "Space to jump or duck."}<br/>↓ Cave · → Use your power</p>
         <div><button class="gold" data-dash="start" disabled>${icon(Play)} Loading…</button>
         ${standalone ? party : level}</div>
       </div>`;
@@ -381,7 +384,26 @@ export function openDash(
     const tip = find(".dash-tip");
     const ice = find('[data-dash="ice"]');
     const tunnel = find('[data-dash="tunnel"]');
-    ice.hidden = !c.ice || c.done;
+    const power = held(c),
+      prize = pickup(c, c.passed);
+    ice.hidden = !power || c.done;
+    if (ice.dataset.item !== power) {
+      ice.dataset.item = power;
+      ice.innerHTML =
+        power === "boost"
+          ? icon(Zap) + " Boost →"
+          : power === "fire"
+            ? icon(Flame) + " Fire →"
+            : icon(Snowflake) + " Ice →";
+      ice.setAttribute(
+        "aria-label",
+        power === "boost"
+          ? "Use super boost"
+          : power === "fire"
+            ? "Shoot fireball"
+            : "Shoot ice",
+      );
+    }
     tunnel.hidden = !caveOpen(c);
     const label = c.done
       ? others?.some((o) => !o.done)
@@ -406,8 +428,12 @@ export function openDash(
                     : c.blocked
                       ? "Jump to get over!"
                       : jump
-                        ? iceStations.includes(c.passed)
-                          ? "Ice star · Jump!"
+                        ? prize && !power
+                          ? prize === "boost"
+                            ? "Boost · Jump!"
+                            : prize === "fire"
+                              ? "Fireball · Jump!"
+                              : "Ice star · Jump!"
                           : jumpCue
                         : c.rush
                           ? c.streak + " in a row · Turbo!"
@@ -474,12 +500,22 @@ export function openDash(
       : c.frozen
         ? "❄ Thawing…"
         : c.incoming
-          ? "❄ Ice incoming"
+          ? c.burning
+            ? "Fire! Jump!"
+            : "❄ Ice incoming"
           : c.flight
-            ? "Ice away!"
-            : underground(c)
-              ? "◆ Crystal cave"
-              : chain;
+            ? c.fiery
+              ? "Fire away!"
+              : "Ice away!"
+            : c.surge
+              ? "⚡ Super boost!"
+              : c.evaded
+                ? "Fire dodged!"
+                : c.scorch
+                  ? "Warming up…"
+                  : underground(c)
+                    ? "◆ Crystal cave"
+                    : chain;
     if (badge.textContent !== info) badge.textContent = info;
     const waiting = find(".arrival");
     if (network) {
@@ -529,7 +565,7 @@ export function openDash(
     mode = "paused";
     panel.innerHTML =
       top() +
-      `<div class="dash-sheet"><h2>Race paused</h2><p>Space jumps or ducks. ↓ takes the cave. Catch a blue star, then → fires ice!</p>
+      `<div class="dash-sheet"><h2>Race paused</h2><p>Space jumps or ducks. ↓ takes the cave. Jump for ice, fire or a boost. Press → to use it!</p>
      <button class="gold" data-dash="resume">${icon(Play)} Resume race</button>
      <button class="link" data-dash="reset">Choose a dinosaur</button></div>`;
   }
@@ -797,10 +833,16 @@ export function openDash(
       if (!view.startsWith("count")) track?.hush();
       if (view === "count" + seconds) return;
       view = "count" + seconds;
-      panel.innerHTML = `<div class="dash-sheet countdown">${r.cup ? `<p>Climb ${leg + 1} of 3</p><h2>${climbs[leg]}</h2>` : ""}<strong>${seconds}</strong><p>You’re ${tag(r.me)}. Race in the front lane!<br/>Space to jump or duck.<br/>↓ Cave · Catch a blue star, then → Ice</p></div>`;
+      panel.innerHTML = `<div class="dash-sheet countdown">${r.cup ? `<p>Climb ${leg + 1} of 3</p><h2>${climbs[leg]}</h2>` : ""}<strong>${seconds}</strong><p>You’re ${tag(r.me)}. Race in the front lane!<br/>Space to jump or duck.<br/>↓ Cave · → Use your power</p></div>`;
       return;
     }
-    const results = standings(r.players, r.ms, r.course, !!r.shelter).filter(
+    const results = standings(
+      r.players,
+      r.ms,
+      r.course,
+      !!r.shelter,
+      !!r.items,
+    ).filter(
       (p) =>
         p.done || !r.players.find((player) => player.dino === p.dino)?.left,
     );
@@ -944,7 +986,7 @@ export function openDash(
     if (
       mode !== "run" ||
       c.done ||
-      (op === "ice" ? !c.ice || c.frozen || c.caught : !caveOpen(c))
+      (op === "ice" ? !held(c) || c.frozen || c.caught : !caveOpen(c))
     )
       return;
     if (network) void network.move(op);
