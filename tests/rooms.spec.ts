@@ -233,7 +233,7 @@ test("an old seat can reopen its invite without interrupting the old room", asyn
     expect(first.me).toBe(2);
     expect(first.cup).toBe(rules === 5);
     const second = await update(store, { ...resume, key: guest, dino: 3 });
-    expect(second.players.map((p) => p.dino)).toEqual([2, 3]);
+    expect(second.players.map((p: { dino: number }) => p.dino)).toEqual([2, 3]);
     expect(
       (await update(store, { op: "sync", rules, key, code })).players,
     ).toHaveLength(1);
