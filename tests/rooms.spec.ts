@@ -93,13 +93,13 @@ test("private seats survive absence, host succession, late writes and mixed vers
   const now = Date.now();
   const { code } = await update(
     store,
-    { rules: 5, op: "create", key: keys[0] },
+    { rules: 6, op: "create", key: keys[0] },
     now,
   );
   const send = (op: string, i: number, time = now, fields = {}) =>
     update(
       store,
-      { rules: 5, key: keys[i], code, op, round: 1, ...fields },
+      { rules: 6, key: keys[i], code, op, round: 1, ...fields },
       time,
     );
   await expect(send("join", 1, now, { rules: 4 })).rejects.toThrow(
@@ -150,14 +150,14 @@ test("a cup commits each leg once, keeps finishers and returns to fresh picks", 
   const store = storage();
   const keys = ["4", "5", "6"].map((c) => c.repeat(32));
   const { code } = await update(store, {
-    rules: 5,
+    rules: 6,
     op: "create",
     key: keys[0],
     cup: true,
   });
   let round = 1;
   const send = (i: number, op: string, now = Date.now(), fields = {}) =>
-    update(store, { rules: 5, op, key: keys[i], round, code, ...fields }, now);
+    update(store, { rules: 6, op, key: keys[i], round, code, ...fields }, now);
   await send(1, "join");
   await send(2, "join");
   await send(1, "choose", Date.now(), { dino: 0, current: 1 });
@@ -210,5 +210,38 @@ test("a cup commits each leg once, keeps finishers and returns to fresh picks", 
       /changed/,
     );
     start = next.start;
+  }
+});
+
+test("an old seat can reopen its invite without interrupting the old room", async () => {
+  for (const rules of [2, 5]) {
+    const store = storage(),
+      key = "a".repeat(32),
+      guest = "b".repeat(32);
+    const { code } = await update(store, {
+      rules,
+      op: "create",
+      key,
+      dino: 2,
+      cup: true,
+    });
+    const resume = { op: "join", rules: 6, code, resume: rules };
+    await expect(update(store, { ...resume, key: guest })).rejects.toThrow(
+      /not found/,
+    );
+    const first = await update(store, { ...resume, key });
+    expect(first.me).toBe(2);
+    expect(first.cup).toBe(rules === 5);
+    const second = await update(store, { ...resume, key: guest, dino: 3 });
+    expect(second.players.map((p) => p.dino)).toEqual([2, 3]);
+    expect(
+      (await update(store, { op: "sync", rules, key, code })).players,
+    ).toHaveLength(1);
+    expect(
+      (await update(store, { ...resume, key: "c".repeat(32) })).players,
+    ).toHaveLength(3);
+    await expect(
+      update(store, { ...resume, key: "d".repeat(32) }),
+    ).rejects.toThrow(/full/);
   }
 });

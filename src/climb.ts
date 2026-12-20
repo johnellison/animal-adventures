@@ -5,6 +5,8 @@ export type Score = ReturnType<typeof score>[number];
 export type Entrant = {
   dino: number;
   jumps: number[];
+  tunnels?: number[];
+  shots?: number[];
   ready: boolean;
   left: boolean;
   wish?: number;

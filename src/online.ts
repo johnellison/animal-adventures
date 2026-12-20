@@ -14,11 +14,27 @@ export type Room = {
   history: Score[][];
   previous?: Score[][];
 };
-const keyName = "dash-seat-v5";
+const keyName = "dash-seat-v6";
 let memory = "";
 let leaving: Promise<void> | undefined;
 // Keep a pending seat even if another invite was previously active.
 // Expired entries are ignored on read and pruned at the next write.
+// An explicit Rejoin can carry the old tab's private seat into the new
+// lobby. Do not clear a previous seat until the new server confirms it.
+function priorSeats() {
+  let saved = "",
+    tab = "";
+  try {
+    saved = localStorage.getItem("dash-seat-v5") ?? "";
+  } catch {}
+  try {
+    tab = sessionStorage.getItem("wild-atlas-race-seat") ?? "";
+  } catch {}
+  return [
+    ...saved.split("|").filter((x) => Number(x.split(":")[2]) > Date.now()),
+    tab,
+  ].filter((x) => /^[A-HJ-NP-Z2-9]{8}:[0-9a-f]{32}(:[0-9]+)?$/.test(x));
+}
 function seats() {
   let saved = memory;
   try {
@@ -43,7 +59,7 @@ function remember(value: string) {
   }
 }
 export function previousCode() {
-  return leaving ? "" : (seats()[0]?.split(":")[0] ?? "");
+  return leaving ? "" : ((seats()[0] ?? priorSeats()[0])?.split(":")[0] ?? "");
 }
 class RoomFailure extends Error {}
 export function connectRoom(
@@ -52,11 +68,13 @@ export function connectRoom(
   notify: (message: string, fatal: boolean) => void,
   cup = false,
 ) {
+  const prior = code && priorSeats().find((s) => s.startsWith(code + ":"));
   const key =
     (code &&
       seats()
         .find((s) => s.startsWith(code + ":"))
         ?.split(":")[1]) ||
+    (prior && prior.split(":")[1]) ||
     Array.from(crypto.getRandomValues(new Uint8Array(16)), (v) =>
       v.toString(16).padStart(2, "0"),
     ).join("");
@@ -67,10 +85,14 @@ export function connectRoom(
     best = Infinity,
     lastSync = 0,
     lastReceived = 0,
-    lastMove = -Infinity,
+    lastMove = { jump: -Infinity, ice: -Infinity, tunnel: -Infinity },
     missedUntil = 0;
   let unlock: (() => void) | undefined;
-  const pending = new Set<number>();
+  const pending = {
+    jumps: new Set<number>(),
+    shots: new Set<number>(),
+    tunnels: new Set<number>(),
+  };
   const elapsed = () => Math.floor(Date.now() + offset - (room?.start ?? 0));
   const forget = () => {
     remember(
@@ -94,7 +116,13 @@ export function connectRoom(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          rules: 5,
+          rules: 6,
+          resume:
+            op === "join" && prior && prior.split(":")[1] === key
+              ? prior.split(":").length === 3
+                ? 5
+                : 2
+              : undefined,
           cup,
           op,
           code,
@@ -130,9 +158,9 @@ export function connectRoom(
     lastReceived = data.received;
     const end = Date.now();
     if (room && room.round !== data.round) {
-      pending.clear();
+      for (const list of Object.values(pending)) list.clear();
       best = Infinity;
-      lastMove = -Infinity;
+      lastMove = { jump: -Infinity, ice: -Infinity, tunnel: -Infinity };
       missedUntil = 0;
     }
     const network = end - start - (data.now - data.received);
@@ -191,6 +219,21 @@ export function connectRoom(
       await call(code ? "join" : "create");
       if (closed || !room) return;
       save();
+      if (prior && prior.split(":")[1] === key) {
+        try {
+          if (sessionStorage.getItem("wild-atlas-race-seat") === prior)
+            sessionStorage.removeItem("wild-atlas-race-seat");
+          const old = localStorage.getItem("dash-seat-v5");
+          if (old?.split("|").includes(prior))
+            localStorage.setItem(
+              "dash-seat-v5",
+              old
+                .split("|")
+                .filter((x) => x !== prior)
+                .join("|"),
+            );
+        } catch {}
+      }
       timer = window.setTimeout(poll, 400);
     } catch (e) {
       if (e instanceof RoomFailure && !/Busy/.test(e.message)) forget();
@@ -198,7 +241,8 @@ export function connectRoom(
       throw e;
     }
   }
-  async function move() {
+  async function move(op: "jump" | "tunnel" | "ice" = "jump") {
+    const kind = op === "jump" ? "jumps" : op === "ice" ? "shots" : "tunnels";
     const at = elapsed(),
       round = room?.round;
     if (
@@ -206,11 +250,11 @@ export function connectRoom(
       room.final ||
       at < 0 ||
       at >= timeout ||
-      at - lastMove < 160
+      at - lastMove[op] < (op === "jump" ? 160 : 500)
     )
       return;
-    lastMove = at;
-    pending.add(at);
+    lastMove[op] = at;
+    pending[kind].add(at);
     try {
       for (
         let retry = 0;
@@ -218,7 +262,7 @@ export function connectRoom(
         retry++
       ) {
         try {
-          await call("jump", at);
+          await call(op, at);
           break;
         } catch {
           await new Promise((resolve) =>
@@ -228,22 +272,27 @@ export function connectRoom(
       }
     } finally {
       if (!closed && room.round === round) {
-        pending.delete(at);
-        if (!room.players.find((p) => p.dino === room!.me)?.jumps.includes(at))
+        pending[kind].delete(at);
+        if (
+          !room.players.find((p) => p.dino === room!.me)?.[kind]?.includes(at)
+        )
           missedUntil = Date.now() + 2000;
       }
     }
   }
   function snapshot() {
     if (!room) return;
-    const players = room.players.map((p) =>
-      p.dino !== room!.me || !pending.size || room!.final
-        ? p
-        : {
-            ...p,
-            jumps: [...new Set([...p.jumps, ...pending])].sort((a, b) => a - b),
-          },
-    );
+    const players = room.players.map((p) => {
+      if (p.dino !== room!.me || room!.final) return p;
+      const copy = { ...p };
+      for (const kind of ["jumps", "tunnels", "shots"] as const) {
+        if (pending[kind].size)
+          copy[kind] = [
+            ...new Set([...(p[kind] ?? []), ...pending[kind]]),
+          ].sort((a, b) => a - b);
+      }
+      return copy;
+    });
     return {
       ...room,
       players,

@@ -27,7 +27,7 @@ export async function update(store, request, now = Date.now()) {
   );
   if (op === "create" || op === "join")
     requireValue(
-      request.rules === 2 || request.rules === 5,
+      [2, 5, 6].includes(request.rules),
       "Refresh the game for the new trail.",
     );
   const id = createHash("sha256").update(key).digest("hex");
@@ -36,15 +36,22 @@ export async function update(store, request, now = Date.now()) {
     typeof code === "string" && /^[A-HJ-NP-Z2-9]{8}$/.test(code),
     unavailable,
   );
-  const path = (request.rules === 5 ? "races/v5/" : "races/") + code + ".json";
+  const path =
+    (request.rules === 6
+      ? "races/v6/"
+      : request.rules === 5
+        ? "races/v5/"
+        : "races/") +
+    code +
+    ".json";
   for (let attempt = 0; attempt < 6; attempt++) {
     const saved = op === "create" ? null : await store.read(path);
-    const room =
+    let room =
       op === "create"
         ? {
             created: now,
             rules: request.rules,
-            cup: request.rules === 5 && request.cup === true,
+            cup: request.rules !== 2 && request.cup === true,
             history: [],
             course: randomInt(1000000),
             version: 0,
@@ -53,6 +60,49 @@ export async function update(store, request, now = Date.now()) {
             players: [],
           }
         : saved?.room;
+    // The first returning player can open a fresh lobby under the same
+    // invite. Verify the old seat server-side. Never modify the old game,
+    // assume a missing player's consent, or mix race events across rules.
+    if (
+      !room &&
+      op === "join" &&
+      request.rules === 6 &&
+      [2, 5].includes(request.resume)
+    ) {
+      const source = await store.read(
+        (request.resume === 5 ? "races/v5/" : "races/") + code + ".json",
+      );
+      const old = source?.room;
+      const seat = old?.players.find((p) => p.id === id && !p.left);
+      requireValue(
+        seat &&
+          (old.rules ?? 2) === request.resume &&
+          now - old.created < lifetime,
+        unavailable,
+      );
+      room = {
+        created: now,
+        rules: 6,
+        cup: old.cup === true,
+        history: [],
+        course: randomInt(1000000),
+        version: 0,
+        round: 1,
+        start: 0,
+        players: [
+          {
+            id,
+            seen: now,
+            dino: seat.dino,
+            ready: false,
+            jumps: [],
+            tunnels: [],
+            shots: [],
+            left: false,
+          },
+        ],
+      };
+    }
     requireValue(room && now - room.created < lifetime, unavailable);
     // Older rooms finish under their original rules. Do not mix clients.
     if (op === "join")
@@ -60,16 +110,18 @@ export async function update(store, request, now = Date.now()) {
         room.course !== undefined,
         "Ask the host to refresh and create a new room.",
       );
-    const modern = room.rules === 5;
+    const adventure = room.rules === 6;
+    const modern = adventure || room.rules === 5;
     requireValue(
       modern
-        ? request.rules === 5
+        ? request.rules === room.rules
         : (room.rules ?? 2) === 2 && (request.rules ?? 2) === 2,
       "Different race version. Refresh and make a new room.",
     );
+    const roster = adventure ? [0, 1, 2, 3] : [0, 1, 2];
     const players = room.players;
     let me = players.find((p) => p.id === id);
-    let changed = false;
+    let changed = !saved;
     if (op === "create" || op === "join") {
       if (!me) {
         requireValue(
@@ -80,7 +132,7 @@ export async function update(store, request, now = Date.now()) {
           players.length < 3,
           "All three racers are here. This room is full.",
         );
-        const available = [0, 1, 2].filter(
+        const available = roster.filter(
           (n) => !players.some((p) => p.dino === n),
         );
         me = {
@@ -89,6 +141,8 @@ export async function update(store, request, now = Date.now()) {
           dino: available.includes(dino) ? dino : available[0],
           ready: false,
           jumps: [],
+          tunnels: [],
+          shots: [],
           left: false,
         };
         players.push(me);
@@ -171,7 +225,7 @@ export async function update(store, request, now = Date.now()) {
       }
       changed = true;
     } else if (op === "choose" && !room.start && round === room.round) {
-      requireValue([0, 1, 2].includes(dino), "Choose a dinosaur.");
+      requireValue(roster.includes(dino), "Choose a dinosaur.");
       const other = players.find((p) => p.dino === dino);
       if (modern)
         requireValue(
@@ -218,14 +272,16 @@ export async function update(store, request, now = Date.now()) {
       room.start = Math.max(now, Date.now()) + 5500;
       changed = true;
     } else if (
-      op === "jump" &&
+      (op === "jump" || (adventure && (op === "tunnel" || op === "ice"))) &&
       room.start &&
       !room.final &&
       round === room.round
     ) {
       const elapsed = now - room.start;
-      const times = me.jumps;
-      const interval = room.course === undefined ? 1300 : 160;
+      const times =
+        op === "jump" ? me.jumps : op === "tunnel" ? me.tunnels : me.shots;
+      const interval =
+        room.course === undefined ? 1300 : op === "jump" ? 160 : 500;
       // A write can lose a storage race to a later input from the same
       // player. Keep both events in game-clock order when retrying.
       // Only accept fresh inputs. Scores and finish times are computed from
@@ -277,6 +333,8 @@ export async function update(store, request, now = Date.now()) {
         p.ready = !!nextLeg;
         delete p.leftAt;
         p.jumps = [];
+        p.tunnels = [];
+        p.shots = [];
       }
       changed = true;
     }
@@ -298,11 +356,16 @@ export async function update(store, request, now = Date.now()) {
       history: room.history,
       previous: room.start ? undefined : room.previous,
       players: room.players.map(
-        ({ dino, jumps, ready, left, wish, leftAt, seen }, index) => ({
+        (
+          { dino, jumps, tunnels, shots, ready, left, wish, leftAt, seen },
+          index,
+        ) => ({
           host: index === 0,
           away: away({ seen }),
           dino,
           jumps,
+          tunnels,
+          shots,
           ready,
           left,
           wish,

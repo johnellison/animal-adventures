@@ -26,6 +26,7 @@ for (const name of [
   "dash.ts",
   "dash.css",
   "dashScene.ts",
+  "ankylosaurus.ts",
   "climb.ts",
   "rules.mjs",
   "online.ts",

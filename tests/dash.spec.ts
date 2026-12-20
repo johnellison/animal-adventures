@@ -1,6 +1,13 @@
 import { test, expect } from "@playwright/test";
 import {
   newClimb,
+  caveOpen,
+  dive,
+  underground,
+  fire,
+  iceStations,
+  flightTime,
+  raceReplay,
   advanceClimb,
   leap,
   act,
@@ -201,4 +208,74 @@ test("spring launches, late rock stripes and clean trios change the race", () =>
   expect(run.saves).toBe(3);
   expect(run.seconds).toBeGreaterThan(63);
   expect(run.seconds).toBeLessThan(70);
+});
+
+test("only a caught blue star fires, the target thaws and is protected", () => {
+  const c = newClimb(false, 3, 81),
+    r = newClimb(false, 0, 81);
+  fire(c, [r]);
+  expect(c.shots).toBe(0);
+  for (let i = 0; i < 800 && !c.ice; i++) {
+    if (c.logs[c.passed] - c.distance <= takeoff(c.kinds[c.passed])) act(c);
+    advanceClimb(c, 0.02);
+  }
+  expect(c.passed).toBe(iceStations[0] + 1);
+  expect(c.ice).toBe(true);
+  fire(c, [r]);
+  expect(c.ice).toBe(false);
+  expect(c.target).toBe(0);
+  advanceClimb(r, flightTime + 0.1);
+  expect(r.frozen).toBeGreaterThan(0);
+  const at = r.distance;
+  advanceClimb(r, 0.25);
+  expect(r.distance).toBe(at);
+  advanceClimb(r, 0.75);
+  expect(r.distance).toBeGreaterThan(at);
+  advanceClimb(c, 1.2);
+  c.ice = true;
+  fire(c, [r]);
+  expect(c.shots).toBe(1);
+  expect(c.ice).toBe(true);
+  fire(c);
+  advanceClimb(c, flightTime + 0.1);
+  expect(c.pipFrozen).toBeGreaterThan(0);
+});
+test("two cave passages and ice replays agree across lane order and late updates", () => {
+  const c = newClimb(false, 3, 123);
+  const p = {
+    jumps: [] as number[],
+    tunnels: [] as number[],
+    shots: [] as number[],
+    dino: 3,
+    ready: true,
+    left: false,
+  };
+  for (let t = 0; t < timeout && !c.done; t += 20) {
+    if (caveOpen(c)) {
+      p.tunnels.push(t);
+      dive(c);
+      expect(underground(c)).toBe(true);
+    }
+    if (
+      (danger(c) && !c.duck) ||
+      (!c.jump && c.logs[c.passed] - c.distance <= takeoff(c.kinds[c.passed]))
+    ) {
+      p.jumps.push(t);
+      act(c);
+    }
+    if (c.ice && p.shots.length === 0) p.shots.push(t);
+    advanceClimb(c, 0.02);
+  }
+  expect(p.tunnels).toHaveLength(2);
+  expect(c.saves).toBe(3);
+  const replay = raceReplay(),
+    q = { ...p, dino: 0, shots: [5] };
+  const at = p.shots[0] + 1300;
+  replay([q, { ...p, shots: [] }], at, 123);
+  const [target, shooter] = replay([q, p], at, 123);
+  expect(target.frozen).toBeGreaterThan(0);
+  expect(target.shots).toBe(0);
+  expect(shooter.shots).toBe(1);
+  expect(replay([p, q], at, 123)).toEqual([shooter, target]);
+  expect(replay([p, q], timeout, 123)[0].tunnels).toBe(2);
 });

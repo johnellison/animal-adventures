@@ -32,6 +32,9 @@ const tap = (p, action) => btn(p, action).tap();
 const text = (p, t) => p.getByText(t, { exact: false }).first().waitFor();
 async function page(ctx) {
   const p = await ctx.newPage();
+  await p.addInitScript(() =>
+    Object.defineProperty(window, "AudioContext", { value: undefined }),
+  );
   p.setDefaultTimeout(15000);
   p.on("pageerror", (e) => failures.push(e.name));
   await p.route("**/api/room", async (r) => {
@@ -165,7 +168,11 @@ try {
   offline = host;
   await btn(host, "rejoin").waitFor({ timeout: 17000 });
   offline = undefined;
-  await tap(host, "rejoin");
+  // The next successful poll can hide Rejoin before the tap arrives.
+  await host.evaluate(() =>
+    document.querySelector("[data-dash=rejoin]")?.click(),
+  );
+  await host.locator(".recovery[data-state=lost]").waitFor({ state: "hidden" });
   await btn(host, "jump").waitFor();
   phase = "return after refresh";
   await host.reload();

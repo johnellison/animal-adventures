@@ -208,6 +208,10 @@ try {
   await all((p) =>
     p.locator('[data-dino="2"][aria-pressed="' + (p === host) + '"]').waitFor(),
   );
+  await host.locator('[data-dino="3"]').click();
+  await all((p) =>
+    p.locator('[data-dino="3"][aria-pressed="' + (p === host) + '"]').waitFor(),
+  );
   for (round = 1; round <= Number(process.env.ROUNDS || 3); round++) {
     phase = "ready";
     const started = Date.now();
@@ -253,6 +257,42 @@ try {
           .catch(() => {});
       }
     };
+    const specials = async (p, i) => {
+      const use = async (action, key) => {
+        const button = btn(p, action);
+        await button.waitFor({ timeout: 42000 });
+        if (i) await button.tap();
+        else await p.keyboard.press(key);
+        await button.waitFor({ state: "hidden", timeout: 4000 });
+      };
+      if (!i) {
+        await use("ice", "ArrowRight");
+        await p
+          .locator(".dash-chain")
+          .filter({ hasText: "Ice away" })
+          .waitFor();
+        await shot("ice" + round);
+      }
+      await use("tunnel", "ArrowDown");
+      await p
+        .locator(".dash-chain")
+        .filter({ hasText: "Crystal cave" })
+        .waitFor();
+      if (!i) await shot("cave" + round);
+    };
+    const actions = Promise.all([
+      specials(host, 0),
+      specials(phone, 1),
+      Promise.race(
+        [phone, tablet].map((p) =>
+          p
+            .locator(".dash-chain")
+            .filter({ hasText: "Thawing" })
+            .waitFor({ timeout: 38000 }),
+        ),
+      ),
+    ]);
+    actions.catch(() => {});
     const driveAll = all(drive);
     driveAll.catch(() => {});
     if (round === 2) {
@@ -304,6 +344,8 @@ try {
       .waitFor({ timeout: 81000 });
     await shot("summit" + round);
     const ends = await driveAll;
+    phase = "specials";
+    await actions;
     phase = "compare";
     const rows = await all(async (p) =>
       (await p.locator(".dash-result .seats").innerText()).replaceAll(
@@ -311,6 +353,7 @@ try {
         "",
       ),
     );
+    await shot("score" + round);
     assert(rows.every((r) => r === rows[0] && r.includes("★")));
     console.log(round, rows[0].replaceAll("\n", " "), {
       spread: Math.max(...ends) - Math.min(...ends),

@@ -138,6 +138,17 @@ export function newClimb(
     boost: 0,
     won: false,
     done: false,
+    caveEnd: 0,
+    tunnels: 0,
+    ice: false,
+    shots: 0,
+    frozen: 0,
+    immune: 0,
+    incoming: 0,
+    flight: 0,
+    target: -1,
+    pipDelay: 0,
+    pipFrozen: 0,
   };
 }
 
@@ -151,7 +162,71 @@ export function leap(c) {
 }
 /** @param {ReturnType<typeof newClimb>} c */
 export function danger(c) {
-  return c.attacks[c.dragon] - c.distance <= 9 && !c.jump && !c.blocked;
+  return (
+    !underground(c) &&
+    c.attacks[c.dragon] - c.distance <= 9 &&
+    !c.jump &&
+    !c.blocked
+  );
+}
+// A blue star can be banked until a rival is in range. Extra pickups
+// still count toward the ordinary star score, with no ammo stacking.
+export const iceStations = [1, 6, 10, 15, 19];
+export const flightTime = 1.05;
+const freezeTime = 0.85;
+/** @param {ReturnType<typeof newClimb>} c */
+export function underground(c) {
+  return c.distance < c.caveEnd;
+}
+/** @param {ReturnType<typeof newClimb>} c */
+export function caveOpen(c) {
+  const gap = c.attacks[c.dragon] - c.distance;
+  return (
+    !underground(c) &&
+    !c.done &&
+    !c.caught &&
+    c.dragon !== 1 &&
+    gap <= 30 &&
+    gap > 1
+  );
+}
+/** @param {ReturnType<typeof newClimb>} c */
+export function dive(c) {
+  if (!caveOpen(c)) return;
+  c.caveEnd = c.attacks[c.dragon] + 31;
+  c.tunnels++;
+  c.duck = 0;
+}
+/** @param {ReturnType<typeof newClimb>} c
+ * @param {ReturnType<typeof newClimb>[]} [rivals] */
+export function fire(c, rivals) {
+  if (!c.ice || c.frozen || c.done || c.flight || c.caught) return;
+  if (rivals) {
+    // Prefer the closest runner in front. A leader can fire back.
+    // Stable ties make the choice independent of host and lane ordering.
+    const rank = (/** @type {ReturnType<typeof newClimb>} */ r) =>
+      Math.abs(r.distance - c.distance) +
+      (r.distance < c.distance ? finish + 1 : 0);
+    const victim = rivals
+      .filter(
+        (r) =>
+          r.dino !== c.dino &&
+          !r.done &&
+          !r.immune &&
+          !r.incoming &&
+          r.distance < finish - 9,
+      )
+      .sort((a, b) => rank(a) - rank(b) || a.dino - b.dino)[0];
+    if (!victim) return;
+    victim.incoming = flightTime;
+    c.target = victim.dino;
+  } else {
+    if (c.rival >= finish - 9) return;
+    c.target = 4;
+  }
+  c.ice = false;
+  c.shots++;
+  c.flight = flightTime;
 }
 // A tap on the approach winds up the jump. A tap on the gold stripe
 // launches immediately and earns a slightly longer star boost.
@@ -182,10 +257,34 @@ export function act(c) {
 export function advanceClimb(c, duration) {
   const rivalTime = c.expert ? 68.8 : 80;
   while (duration > 0 && !c.done) {
-    const dt = c.blocked ? duration : Math.min(duration, 1 / 100);
+    const dt =
+      c.blocked && !c.incoming && !c.frozen && !c.flight && !c.pipFrozen
+        ? duration
+        : Math.min(duration, 1 / 100);
     duration -= dt;
     c.seconds += dt;
-    c.rival = Math.min(finish, (finish * c.seconds) / rivalTime);
+    if (c.flight) {
+      c.flight = Math.max(0, c.flight - dt);
+      if (!c.flight && c.target === 4) c.pipFrozen = freezeTime;
+    }
+    if (c.pipFrozen) {
+      c.pipDelay += Math.min(c.pipFrozen, dt);
+      c.pipFrozen = Math.max(0, c.pipFrozen - dt);
+    }
+    c.rival = Math.min(finish, (finish * (c.seconds - c.pipDelay)) / rivalTime);
+    c.immune = Math.max(0, c.immune - dt);
+    if (c.incoming) {
+      c.incoming = Math.max(0, c.incoming - dt);
+      if (!c.incoming) {
+        c.frozen = freezeTime;
+        c.immune = 5;
+      }
+    }
+    // Preserve the jump arc and queued controls while the clock runs.
+    if (c.frozen) {
+      c.frozen = Math.max(0, c.frozen - dt);
+      continue;
+    }
     c.duck = Math.max(0, c.duck - dt);
     c.rush = Math.max(0, c.rush - dt);
     c.powerTime = Math.max(0, c.powerTime - dt);
@@ -208,7 +307,10 @@ export function advanceClimb(c, duration) {
     c.distance += dt * stride * (c.boost ? 1.22 : 1);
     if (c.distance >= c.attacks[c.dragon]) {
       c.dragon++;
-      if (c.duck) {
+      if (underground(c)) {
+        c.saves++;
+        c.dodged = 0.7;
+      } else if (c.duck) {
         c.saves++;
         c.duck = 0.1;
         c.dodged = 0.56;
@@ -254,6 +356,7 @@ export function advanceClimb(c, duration) {
       c.passed++;
       if (jumpHeight(c.jump / airtime) > 0.4) {
         c.stars++;
+        if (iceStations.includes(c.passed - 1)) c.ice = true;
         if (c.sweet) c.precise++;
         c.boost = c.sweet ? 1.22 : 0.85;
         if (c.spring) c.boost += 0.4;
@@ -263,7 +366,9 @@ export function advanceClimb(c, duration) {
         }
         if (
           c.powers &&
-          ((c.dino === 0 && count >= 3) || (c.dino === 1 && c.sweet))
+          ((c.dino === 0 && count >= 3) ||
+            (c.dino === 1 && c.sweet) ||
+            (c.dino === 3 && c.streak > 0 && c.streak % 3 === 0))
         ) {
           c.boost += 0.34;
           c.powerTime = 0.88;
@@ -272,36 +377,65 @@ export function advanceClimb(c, duration) {
     }
     if (c.distance >= finish) {
       c.distance = finish;
-      c.won = c.seconds < rivalTime;
+      c.won = c.rival < finish;
       c.done = true;
     }
   }
 }
-// Replay only from the last input. A late or corrected input invalidates
-// that racer's checkpoint, never the other lanes. Cache one state per seat.
+// A shot links racers. Replay in input order and checkpoint the entire group.
+// Update just the acting runner until a shot needs everyone's position.
 export function raceReplay() {
-  /** @type {Map<number,{key:string,at:number,runner:ReturnType<typeof newClimb>}>} */
-  const checkpoints = new Map();
+  let key = "";
+  /** @type {ReturnType<typeof newClimb>[]} */
+  let racers = [];
+  /** @type {number[]} */
+  let clocks = [];
   /** @param {import("./climb").Entrant[]} players @param {number} ms @param {number} course */
   return (players, ms, course) => {
-    return players.map((p) => {
-      const now = Math.min(ms, timeout, p.leftAt ?? Infinity);
-      const jumps = p.jumps.filter((at) => at <= now);
-      const key = course + ":" + jumps.join(",");
-      let point = checkpoints.get(p.dino);
-      if (!point || point.key !== key) {
-        const runner = newClimb(false, p.dino, course);
-        let prev = 0;
-        for (const at of jumps) {
-          advanceClimb(runner, (at - prev) / 1000);
-          act(runner);
-          prev = at;
+    const now = Math.min(ms, timeout);
+    const limits = players.map((p) => Math.min(now, p.leftAt ?? Infinity));
+    const events = players.flatMap((p, index) =>
+      [p.tunnels ?? [], p.jumps, p.shots ?? []].flatMap((times, type) =>
+        times
+          .filter((at) => at <= limits[index])
+          .map((at) => ({ at, index, type })),
+      ),
+    );
+    const signature = JSON.stringify([
+      course,
+      players.map((p) => [p.dino, p.leftAt]),
+      events,
+    ]);
+    if (key !== signature) {
+      key = signature;
+      racers = players.map((p) => newClimb(false, p.dino, course));
+      clocks = players.map(() => 0);
+      events.sort(
+        (a, b) =>
+          a.at - b.at ||
+          a.type - b.type ||
+          players[a.index].dino - players[b.index].dino,
+      );
+      for (const { at, index, type } of events) {
+        for (let i = 0; i < racers.length; i++) {
+          if (i !== index && type !== 2) continue;
+          const until = Math.min(at, limits[i]);
+          advanceClimb(racers[i], (until - clocks[i]) / 1000);
+          clocks[i] = until;
         }
-        point = { key, at: prev, runner };
-        checkpoints.set(p.dino, point);
+        const c = racers[index];
+        if (type === 0) dive(c);
+        else if (type === 1) act(c);
+        else
+          fire(
+            c,
+            racers.filter((_, i) => (players[i].leftAt ?? Infinity) > at),
+          );
       }
-      const current = { ...point.runner };
-      advanceClimb(current, (now - point.at) / 1000);
+    }
+    return racers.map((r, i) => {
+      const current = { ...r };
+      advanceClimb(current, (limits[i] - clocks[i]) / 1000);
       return current;
     });
   };

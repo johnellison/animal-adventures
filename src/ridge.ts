@@ -1,5 +1,5 @@
 import * as T from "three";
-import { finish, stationCount } from "./climb";
+import { finish, stationCount, iceStations } from "./climb";
 
 // The same continuous surface positions the runners, track and scenery.
 export function altitude(x: number) {
@@ -191,7 +191,7 @@ export function ridge(scene: T.Scene) {
   const original = ground.getAttribute("color");
   const palettes = [
     original,
-    ...[1, 2].map((theme) => {
+    ...[1, 2, 3].map((theme) => {
       const attr = original.clone(),
         pos = ground.getAttribute("position");
       const color = new T.Color();
@@ -199,14 +199,21 @@ export function ridge(scene: T.Scene) {
         const z = Math.abs(pos.getZ(i) - bend(pos.getX(i)));
         color.fromBufferAttribute(original, i);
         const target =
-          theme === 2
+          theme === 3
             ? z < 3
-              ? 0x99bee3
-              : 0xc6e8ff
-            : z < 3
-              ? 0x9a845b
-              : 0x1c8981;
-        color.lerp(new T.Color(target), theme === 2 ? 0.75 : 0.6);
+              ? 0x554883
+              : 0x28325b
+            : theme === 2
+              ? z < 3
+                ? 0x99bee3
+                : 0xc6e8ff
+              : z < 3
+                ? 0x9a845b
+                : 0x1c8981;
+        color.lerp(
+          new T.Color(target),
+          theme === 3 ? 0.9 : theme === 2 ? 0.75 : 0.6,
+        );
         attr.setXYZ(i, color.r, color.g, color.b);
       }
       return attr;
@@ -406,18 +413,118 @@ export function ridge(scene: T.Scene) {
         slope(finish - 0.75 + k * 0.5),
       );
     }
-  for (const { geom, items } of batches.values()) {
-    const inst = new T.InstancedMesh(
-      geom,
-      new T.MeshLambertMaterial({ flatShading: true }),
-      items.length,
-    );
-    items.forEach(({ matrix, color }, i) => {
-      inst.setMatrixAt(i, matrix);
-      inst.setColorAt(i, color);
-    });
-    scene.add(inst);
+  const outside = new T.Group(),
+    cave = new T.Group();
+  scene.add(outside, cave);
+  function flush(parent: T.Group) {
+    for (const { geom, items } of batches.values()) {
+      const inst = new T.InstancedMesh(
+        geom,
+        new T.MeshLambertMaterial({ flatShading: true }),
+        items.length,
+      );
+      items.forEach(({ matrix, color }, i) => {
+        inst.setMatrixAt(i, matrix);
+        inst.setColorAt(i, color);
+      });
+      parent.add(inst);
+    }
+    batches.clear();
   }
+  flush(outside);
+  const caveGem = new T.OctahedronGeometry(1);
+  const mineral = [0x69ffea, 0x19aee6, 0xae74ff, 0xff89ce];
+  for (let i = 0; i < 156; i++) {
+    const x = 3 * i - 8,
+      y = altitude(x),
+      z = bend(x);
+    const size = 1 + Math.sin(i * 1.47) * 0.45;
+    add(
+      stone,
+      x,
+      y + 1,
+      z - 10,
+      6,
+      14,
+      4,
+      i % 2 ? 0x201d46 : 0x171b3c,
+      i * 0.08,
+    );
+    add(
+      stone,
+      x,
+      y + 7.7,
+      z - 5.3,
+      5,
+      2.85,
+      3.63,
+      i % 3 ? 0x252455 : 0x363064,
+      0.23,
+    );
+    add(
+      pine,
+      x,
+      y + 6.1 - size,
+      z - 4.6,
+      1.24,
+      3.5 * size,
+      1.2,
+      0x34325d,
+      Math.PI + 0.16,
+    );
+    add(stone, x, y - 0.7, z - 4.9, 4, 1.86, 2, 0x26305b, 0.22);
+    if (i % 3 === 0) {
+      for (const j of [-1, 0, 1]) {
+        const h = (j ? 1.26 : 2.22) * size;
+        add(
+          caveGem,
+          x + j * 0.77,
+          y + h * 0.54,
+          z - 3.95,
+          0.55,
+          h,
+          0.56,
+          mineral[(i + j + 1) % 4],
+          -j * 0.36,
+          0.37 * i,
+        );
+        add(
+          caveGem,
+          x + j * 0.45,
+          y + 5.62,
+          z - 4,
+          0.22,
+          0.93 * size,
+          0.25,
+          mineral[(i + j + 2) % 4],
+          j * 0.26,
+        );
+      }
+      add(
+        caveGem,
+        x,
+        y - 0.18,
+        z + 3.6,
+        0.31,
+        0.68,
+        0.27,
+        mineral[i % 4],
+        0.28,
+      );
+    }
+    for (let j = 0; j < 4; j++)
+      add(
+        caveGem,
+        x + 0.7 * j,
+        y + 2.7 + 1.84 * Math.sin(12 * i + j * 9),
+        z - 5.4,
+        0.044,
+        0.09,
+        0.044,
+        0x90fffd,
+      );
+  }
+  flush(cave);
   const logShape = new T.CylinderGeometry(0.205, 0.205, 6.4, 12);
   const bark = new T.MeshLambertMaterial({ color: 0x74361f });
   const wood = new T.MeshLambertMaterial({ color: 0xffcd76 });
@@ -442,6 +549,13 @@ export function ridge(scene: T.Scene) {
     emissiveIntensity: 0.47,
     roughness: 0.45,
   });
+  const frost = new T.MeshStandardMaterial({
+    color: 0x2adeff,
+    emissive: 0x0467ba,
+    roughness: 0.32,
+  });
+  const halo = new T.TorusGeometry(0.96, 0.055, 6, 36);
+  const shine = new T.MeshBasicMaterial({ color: 0xecffff });
   const stripe = new T.BoxGeometry(1, 0.045, 1.65);
   const stripeMaterial = new T.MeshBasicMaterial({ color: 0xffdf53 });
   // Share prototype geometry and materials. Only make one visible prop
@@ -535,7 +649,7 @@ export function ridge(scene: T.Scene) {
       0.32,
       0.48,
     );
-  const hurdles = Array.from({ length: stationCount }, () => {
+  const hurdles = Array.from({ length: stationCount }, (_, i) => {
     const marker = new T.Group();
     scene.add(marker);
     const launch = new T.Mesh(stripe, stripeMaterial);
@@ -552,7 +666,9 @@ export function ridge(scene: T.Scene) {
       marker.add(branch);
       return branch;
     });
-    const star = new T.Mesh(gem, gold);
+    const icy = iceStations.includes(i);
+    const star = new T.Mesh(gem, icy ? frost : gold);
+    if (icy) star.add(new T.Mesh(halo, shine));
     star.position.set(0, 2.87, 1.55);
     marker.add(star);
     const objects = Object.entries(props).map(([kind, prop]) => {
@@ -564,7 +680,7 @@ export function ridge(scene: T.Scene) {
   });
   // Reuse a single set of scenery and lights across visits and rematches.
   const weather = [new T.Group(), new T.Group(), new T.Group()];
-  scene.add(...weather);
+  outside.add(...weather);
   const falls = weather[1],
     night = weather[2],
     grove = weather[0];
@@ -662,16 +778,26 @@ export function ridge(scene: T.Scene) {
   const locations = stars.getAttribute("position");
   const initial = locations.clone();
   let current = -1;
-  function dress(theme: number, x: number, time: number, reduce: boolean) {
+  const dark = new T.Color(0x191a42);
+  function dress(
+    theme: number,
+    x: number,
+    time: number,
+    reduce: boolean,
+    below = false,
+  ) {
+    if (below) theme = 3;
+    cave.visible = below;
+    outside.visible = distant.visible = !below;
     if (theme !== current) {
       current = theme;
-      scene.background = skies[theme];
+      scene.background = below ? dark : skies[theme];
       ground.setAttribute("color", palettes[theme]);
       weather.forEach((group, i) => (group.visible = i === theme));
-      rim.color.setHex([0xffc47b, 0x8fffe0, 0xb5abff][theme]);
-      light.color.setHex([0xffedc0, 0xe8fffb, 0xe7edff][theme]);
+      rim.color.setHex([0xffc47b, 0x8fffe0, 0xb5abff, 0x7977ff][theme]);
+      light.color.setHex([0xffedc0, 0xe8fffb, 0xe7edff, 0xbcefff][theme]);
       (scene.fog as T.FogExp2).color.setHex(
-        [0xffe6ca, 0xb5f3ee, 0xbab4ef][theme],
+        [0xffe6ca, 0xb5f3ee, 0xbab4ef, 0x352866][theme],
       );
     }
     water.position.y = reduce ? 0 : 0.17 * Math.sin(time * 4);

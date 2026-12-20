@@ -1,3 +1,4 @@
+import { ankylosaurus } from "./ankylosaurus";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { modelUrl } from "./stage";
@@ -5,6 +6,8 @@ import { altitude, bend, ridge, slope } from "./ridge";
 import { dragon } from "./dragon";
 import {
   airtime,
+  underground,
+  flightTime,
   finish,
   takeoff,
   captureTime,
@@ -26,35 +29,46 @@ export const racers = [
     colour: 0x6955b4,
     accent: 0xf5b92d,
   },
+  {
+    model: "Ankylosaurus",
+    name: "Ankylosaurus",
+    colour: 0x18bdb1,
+    accent: 0xffad18,
+  },
   { model: "Parasaurolophus", name: "Pip", colour: 0x20609c, accent: 0x45bfdf },
 ];
 const loader = new GLTFLoader();
 async function dinosaur(index: number) {
   const skin = racers[index];
-  const { scene: model, animations } = await loader.loadAsync(modelUrl(skin));
-  const box = new T.Box3().setFromObject(model, true);
-  const scale = (index === 3 ? 3.9 : 4.65) / (box.max.z - box.min.z);
-  model.position.y = -box.min.y * scale;
-  model.scale.setScalar(scale);
-  model.rotation.y = Math.PI / 2;
+  const armor = index === 3 ? ankylosaurus() : undefined;
+  const gltf = armor ? undefined : await loader.loadAsync(modelUrl(skin));
+  const model = armor?.model ?? gltf!.scene;
   const body = new T.Group();
   body.add(model);
-  model.traverse((node) => {
-    if (!(node instanceof T.Mesh)) return;
-    node.frustumCulled = false;
-    const m = node.material;
-    if (m.name === "Black") return;
-    const color: Record<string, number> = {
-      LightBrown: index === 2 ? 0xffe6a7 : skin.accent,
-      LightYellow: 0xffe3a3,
-      Green: skin.colour,
-      LightGreen: skin.accent,
-      Brown: skin.colour,
-      Purple: skin.accent,
-      Red: index === 3 ? 0xff8d50 : 0xa93338,
-    };
-    if (color[m.name]) m.color.set(color[m.name]);
-  });
+  if (!armor) {
+    const box = new T.Box3().setFromObject(model, true);
+    const scale = (index === 4 ? 3.9 : 4.65) / (box.max.z - box.min.z);
+    model.position.y = -box.min.y * scale;
+    model.scale.setScalar(scale);
+    model.rotation.y = Math.PI / 2;
+
+    model.traverse((node) => {
+      if (!(node instanceof T.Mesh)) return;
+      node.frustumCulled = false;
+      const m = node.material;
+      if (m.name === "Black") return;
+      const color: Record<string, number> = {
+        LightBrown: index === 2 ? 0xffe6a7 : skin.accent,
+        LightYellow: 0xffe3a3,
+        Green: skin.colour,
+        LightGreen: skin.accent,
+        Brown: skin.colour,
+        Purple: skin.accent,
+        Red: index === 4 ? 0xff8d50 : 0xa93338,
+      };
+      if (color[m.name]) m.color.set(color[m.name]);
+    });
+  }
   const shadow = new T.Mesh(
     new T.CircleGeometry(1, 32),
     new T.MeshBasicMaterial({
@@ -65,9 +79,22 @@ async function dinosaur(index: number) {
   );
   shadow.rotation.x = -Math.PI / 2;
   const base = new T.Group();
-  base.add(body, shadow);
+  const ice = new T.Mesh(
+    new T.DodecahedronGeometry(1),
+    new T.MeshPhongMaterial({
+      color: 0x67eaff,
+      emissive: 0x076495,
+      transparent: true,
+      opacity: 0.62,
+      flatShading: true,
+      depthWrite: false,
+    }),
+  );
+  ice.scale.set(2.72, 1.69, 1.36);
+  ice.visible = false;
+  base.add(body, shadow, ice);
   const badge = new T.Group();
-  const sides = [32, 3, 4, 5][index];
+  const sides = [32, 3, 4, 5, 6][index];
   for (const [size, color, z] of [
     [0.33, 0x102932, 0],
     [0.262, 0xfff9d4, 0.01],
@@ -85,7 +112,10 @@ async function dinosaur(index: number) {
   base.add(badge);
   const mixer = new T.AnimationMixer(model);
   const action = (end: string) =>
-    mixer.clipAction(animations.find((a) => a.name.endsWith(end))!);
+    mixer.clipAction(
+      gltf?.animations.find((a) => a.name.endsWith(end)) ??
+        new T.AnimationClip(end, 1, []),
+    );
   const run = action("Run"),
     idle = action("Idle");
   let active = idle;
@@ -99,6 +129,7 @@ async function dinosaur(index: number) {
     state?: Climb,
     smooth = false,
     reduce = false,
+    frozen = !!state?.frozen,
   ) {
     // Ease corrections from delayed remote inputs without changing scores.
     if (smooth && Math.abs(base.position.x - x) < 14)
@@ -140,9 +171,14 @@ async function dinosaur(index: number) {
       next.reset().play();
     }
     run.timeScale = run.getClip().duration * 2.05 * rate * (air ? 0.53 : 1);
-    mixer.update(dt);
+    ice.visible = frozen;
+    ice.position.y = lift + 1;
+    if (!frozen) {
+      mixer.update(dt);
+      armor?.animate(dt, rate, air);
+    }
   }
-  return { base, update, badge };
+  return { base, update, badge, body };
 }
 
 // Reuse this scene across visits. Loading an alternate racer never changes
@@ -175,12 +211,14 @@ export function dashScene() {
   let rival: typeof player;
   const lineup = new Map<number, Awaited<ReturnType<typeof dinosaur>>>();
   async function prepare() {
-    await Promise.all([0, 1, 2].map(async (i) => lineup.set(i, await get(i))));
+    await Promise.all(
+      [0, 1, 2, 3].map(async (i) => lineup.set(i, await get(i))),
+    );
   }
   let choice = 0;
   async function choose(index: number) {
     const id = ++choice;
-    const [a, b] = await Promise.all([get(index), get(3)]);
+    const [a, b] = await Promise.all([get(index), get(4)]);
     if (id !== choice) return;
     for (const racer of lineup.values()) racer.base.visible = false;
     if (player) player.base.visible = false;
@@ -193,6 +231,19 @@ export function dashScene() {
     new T.MeshBasicMaterial({ color: 0xfffbd8, fog: false }),
   );
   scene.add(sun);
+  const sphere = new T.IcosahedronGeometry(0.4, 1);
+  const frost = new T.MeshBasicMaterial({ color: 0xe7ffff });
+  const blue = new T.MeshBasicMaterial({ color: 0x37dfff });
+  const shots = racers.slice(0, 4).map(() =>
+    Array.from({ length: 6 }, (_, i) => {
+      const ball = new T.Mesh(sphere, i % 2 ? blue : frost);
+      ball.scale.setScalar(1 - i * 0.155);
+      scene.add(ball);
+      return ball;
+    }),
+  );
+  const from = new T.Vector3(),
+    to = new T.Vector3();
   const stageX = finish + 10;
   const places = [stageX, stageX - 4.1, stageX + 4.1];
   const steps = places.map((x, i) => {
@@ -243,7 +294,9 @@ export function dashScene() {
       z = bend(x);
     const groupRace = !!competitors && !intro;
     const ceremony = !!podium && mode === "end";
-    dress(theme, ceremony ? stageX : x, time, reduce);
+    const below = underground(c) && !intro && !ceremony;
+    dress(theme, ceremony ? stageX : x, time, reduce, below);
+    sun.visible = !below;
     sun.material.color.setHex(theme === 2 ? 0xe2f7ff : 0xfffbd8);
     for (const d of lineup.values()) {
       d.base.scale.setScalar(groupRace && !ceremony ? 0.81 : 1);
@@ -299,6 +352,10 @@ export function dashScene() {
         gap === undefined ? 0 : 0.5 + (gap - c.rival) / 7.6,
         running && c.rival < finish ? 0.93 : 0,
         dt,
+        undefined,
+        false,
+        reduce,
+        !!c.pipFrozen,
       );
     }
     steps.forEach(
@@ -322,7 +379,36 @@ export function dashScene() {
           : Math.max(0, Math.sin((time - i * 0.25) * 3)) * 0.21;
       }
     }
-    fly(c, time, reduce, ceremony);
+    fly(c, time, reduce, ceremony || below);
+    for (const trail of shots) for (const ball of trail) ball.visible = false;
+    if (running || mode === "paused") {
+      const runners = [c, ...(competitors ?? [])];
+      function point(id: number, v: T.Vector3) {
+        const actor =
+          id === 4 ? rival : id === c.dino ? player : lineup.get(id);
+        if (actor?.base.visible)
+          return v
+            .copy(actor.base.position)
+            .addScaledVector(
+              T.Object3D.DEFAULT_UP,
+              actor.body.position.y + 1.35,
+            );
+        const d = runners.find((r) => r.dino === id)?.distance ?? x;
+        return v.set(d, altitude(d) + 1.35, bend(d));
+      }
+      for (const r of runners) {
+        if (!r.flight || r.done) continue;
+        point(r.dino, from);
+        point(r.target, to);
+        shots[r.dino].forEach((ball, i) => {
+          const t = 1 - r.flight / flightTime - i * 0.04;
+          if (t < 0 || (reduce && i > 0)) return;
+          ball.visible = true;
+          ball.position.lerpVectors(from, to, t);
+          if (!reduce) ball.position.y += 1.24 * Math.sin(t * Math.PI);
+        });
+      }
+    }
     for (const [
       i,
       { star, pile, marker, launch, objects },

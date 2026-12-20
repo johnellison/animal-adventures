@@ -1,5 +1,6 @@
 import {
   ArrowUp,
+  Snowflake,
   Users,
   Music2,
   Volume2,
@@ -25,6 +26,11 @@ import {
   danger,
   prompt,
   takeoff,
+  caveOpen,
+  dive,
+  fire,
+  underground,
+  iceStations,
   cupTable,
   type Score,
   timeout,
@@ -60,6 +66,12 @@ function icon(nodes: IconNode) {
 }
 const climbs = ["Sunrise Grove", "Rainbow Falls", "Starlight Peak"];
 function portrait(i: number) {
+  if (i === 3)
+    return `<svg class="face" viewBox="0 0 76 60" aria-hidden="true">
+    <path d="M4 50 8 24 27 13 51 16 68 30 72 43 64 49 49 48 33 55Z" fill="#29d8bf" stroke="#092c30" stroke-width="3"/>
+    <path fill="#22608b" d="M3 41 7 19 27 9 50 14 58 26 32 19 18 36Z"/>
+    <path fill="#ffba33" d="M6 30 1 12 18 20ZM18 16 20 1 33 13ZM34 13 43 3 48 16ZM26 32 8 40 19 25Z"/>
+    <circle cx="41" cy="29" r="7" fill="#ffffed"/><circle cx="43" cy="29" r="4" fill="#092c30"/><circle cx="63" cy="37" r="2" fill="#092c30"/></svg>`;
   const outline = [
     "M12 53L18 30Q13 6 39 9L64 16Q71 21 69 32L43 32L59 40Q57 48 36 44L31 55Z",
     "M5 55L23 28L13 25L27 19L18 14Q34 6 45 18L70 26Q73 30 66 34L41 32L57 39Q50 45 38 40L30 55Z",
@@ -98,14 +110,15 @@ export function openDash(
   let podium: { dino: number; champion: boolean }[] | undefined;
   let soloExpert = false,
     tricks = false;
-  let relay: { course: number; results: Climb[] } | undefined;
+  let relay: { course: number; results: Climb[]; first: number } | undefined;
   const skills = [
     "Tall obstacles give a longer boost.",
     "Flip on gold for a longer boost.",
     "A shield saves one missed jump.",
+    "Three clean jumps give extra turbo.",
   ];
 
-  const marks = ["●", "▲", "◆"];
+  const marks = ["●", "▲", "◆", "⬟"];
   const tag = (i: number) => marks[i] + " " + racers[i].name;
   const track = standalone ? dashAudio() : undefined;
   let celebrated = -1;
@@ -215,7 +228,7 @@ export function openDash(
         <button data-dash="next" aria-label="Next dinosaur">${icon(ChevronRight)}</button>
       </div>
       <div class="dash-launch">
-        <p>${tricks ? skills[selected] : "Jump, bounce and duck the dragon!"}<br/>Tap or press Space for both.</p>
+        <p>${tricks ? skills[selected] : "Space to jump or duck."}<br/>↓ Cave · Catch a blue star, then → Ice</p>
         <div><button class="gold" data-dash="start" disabled>${icon(Play)} Loading…</button>
         ${standalone ? party : level}</div>
       </div>`;
@@ -235,7 +248,7 @@ export function openDash(
         if (standalone && previousCode() && !menu && !location.hash) {
           find(".dash-launch").insertAdjacentHTML(
             "afterbegin",
-            '<button class="glass rejoin" data-dash="return">Rejoin my race</button>',
+            '<button class="gold rejoin" data-dash="return">Rejoin my race</button>',
           );
           find(".dash-launch p").hidden = true;
         }
@@ -270,7 +283,7 @@ export function openDash(
           (network ? '<span class="live-label">Live</span>' : pause),
       ) +
       '<div class="race-scores"></div><div class="arrival"></div><div class="recovery" role="status"></div>' +
-      `<div class="dash-bottom"><span class="dash-chain"></span><span class="dash-tip"></span><button data-dash="jump" class="gold">${icon(ArrowUp)} Jump</button></div>`;
+      `<div class="dash-bottom"><span class="dash-chain"></span><span class="dash-tip"></span><div class="race-actions"><button data-dash="tunnel" class="cave-key" hidden>↓ Cave</button><button data-dash="jump" class="gold">${icon(ArrowUp)} Jump</button><button data-dash="ice" class="ice-key" hidden>${icon(Snowflake)} Ice →</button></div></div>`;
     stats();
   }
   const name = (id: number) => racers[id].name;
@@ -323,7 +336,7 @@ export function openDash(
           return (
             marks[o.dino] +
             " " +
-            ["Rex", "Raptor", "Trike"][o.dino] +
+            ["Rex", "Raptor", "Trike", "Anky"][o.dino] +
             " ★" +
             o.stars +
             " " +
@@ -360,47 +373,57 @@ export function openDash(
     const warning = danger(c);
     const jump = prompt(c);
     const tip = find(".dash-tip");
+    const ice = find('[data-dash="ice"]');
+    const tunnel = find('[data-dash="tunnel"]');
+    ice.hidden = !c.ice || c.done;
+    tunnel.hidden = !caveOpen(c);
     const label = c.done
       ? others?.some((o) => !o.done)
         ? "Cheer them on!"
         : "Checking times…"
-      : c.queued
-        ? "Jump ready ✓"
-        : c.sweet && c.jump && !c.rush && !c.spring
-          ? "Golden jump!"
-          : c.caught
-            ? "Caught! Hang on…"
-            : c.dodged && !jump
-              ? "Dragon dodged!"
-              : c.duck
-                ? "Stay low!"
-                : warning
-                  ? "Dragon! Duck now!"
-                  : c.blocked
-                    ? "Jump to get over!"
-                    : jump
-                      ? jumpCue
-                      : c.rush
-                        ? c.streak + " in a row · Turbo!"
-                        : c.spring && c.jump
-                          ? "Super bounce!"
-                          : c.boost
-                            ? c.sweet
-                              ? "Golden boost!"
-                              : "Star boost!"
-                            : c.passed === 0
-                              ? "Tap anywhere to jump"
-                              : c.passed === c.logs.length
-                                ? "Summit ahead!"
-                                : "";
+      : c.frozen
+        ? "Frozen! ❄"
+        : c.queued
+          ? "Jump ready ✓"
+          : c.sweet && c.jump && !c.rush && !c.spring
+            ? "Golden jump!"
+            : c.caught
+              ? "Caught! Hang on…"
+              : c.dodged && !jump
+                ? underground(c)
+                  ? "Safe underground!"
+                  : "Dragon dodged!"
+                : c.duck
+                  ? "Stay low!"
+                  : warning
+                    ? "Dragon! Duck now!"
+                    : c.blocked
+                      ? "Jump to get over!"
+                      : jump
+                        ? iceStations.includes(c.passed)
+                          ? "Ice star · Jump!"
+                          : jumpCue
+                        : c.rush
+                          ? c.streak + " in a row · Turbo!"
+                          : c.spring && c.jump
+                            ? "Super bounce!"
+                            : c.boost
+                              ? c.sweet
+                                ? "Golden boost!"
+                                : "Star boost!"
+                              : c.passed === 0
+                                ? "Tap anywhere to jump"
+                                : c.passed === c.logs.length
+                                  ? "Summit ahead!"
+                                  : "";
     tip.classList.toggle(
       "perfect",
       (jump && Math.abs(dist - takeoff(kind)) <= 0.5) ||
         (!!c.rush && !jump && !warning),
     );
     const feedback =
-      c.powerTime && !jump && !warning && !c.caught
-        ? ["Rex rush!", "Flip boost!", "Shield save!"][c.dino]
+      c.powerTime && !c.frozen && !jump && !warning && !c.caught
+        ? ["Rex rush!", "Flip boost!", "Shield save!", "Armour rush!"][c.dino]
         : label;
     if (tip.textContent !== feedback) tip.textContent = feedback;
     tip.classList.toggle("now", jump || (warning && !c.duck));
@@ -440,7 +463,18 @@ export function openDash(
           "●".repeat(((c.streak - 1) % 3) + 1) +
           "○".repeat(2 - ((c.streak - 1) % 3))
         : "";
-    if (badge.textContent !== chain) badge.textContent = chain;
+    const info = c.done
+      ? ""
+      : c.frozen
+        ? "❄ Thawing…"
+        : c.incoming
+          ? "❄ Ice incoming"
+          : c.flight
+            ? "Ice away!"
+            : underground(c)
+              ? "◆ Crystal cave"
+              : chain;
+    if (badge.textContent !== info) badge.textContent = info;
     const waiting = find(".arrival");
     if (network) {
       const live = find(".live-label");
@@ -489,7 +523,7 @@ export function openDash(
     mode = "paused";
     panel.innerHTML =
       top() +
-      `<div class="dash-sheet"><h2>Race paused</h2><p>Jump over obstacles. Duck the dragon!</p>
+      `<div class="dash-sheet"><h2>Race paused</h2><p>Space jumps or ducks. ↓ takes the cave. Catch a blue star, then → fires ice!</p>
      <button class="gold" data-dash="resume">${icon(Play)} Resume race</button>
      <button class="link" data-dash="reset">Choose a dinosaur</button></div>`;
   }
@@ -516,12 +550,12 @@ export function openDash(
         ? rows[0].seconds.toFixed(1) === rows[1].seconds.toFixed(1)
           ? "Shared victory!"
           : name(rows[0].dino) + " wins!"
-        : "Pass to " + name(next);
+        : "Pass to " + name((relay.first + next) % 4);
     panel.innerHTML =
       top() +
       (next === 3 ? confetti : "") +
       `<div class="dash-sheet lobby"><p>One screen · Weekly trail</p><h2>${title}</h2>
-      ${next === 3 ? icon(Trophy) : portrait(next)}
+      ${next === 3 ? icon(Trophy) : portrait((relay.first + next) % 4)}
       <p>${next === 3 ? "Three turns complete!" : "Turn " + (next + 1) + " of 3 · Same trail for everyone"}</p>
       <div class="seats">${rows.map((row) => `<div><b>${tag(row.dino)}</b><span>${row.seconds.toFixed(1)}s · ★ ${row.stars}</span></div>`).join("")}</div>
       <button class="gold" data-dash="${next === 3 ? "local" : "turn"}">${next === 3 ? "Play again" : "Start turn"}</button><button class="link" data-dash="reset">Back to Dino Dash</button></div>`;
@@ -531,7 +565,7 @@ export function openDash(
     const ticket = ++revision;
     busy = true;
     try {
-      selected = relay.results.length;
+      selected = (relay.first + relay.results.length) % 4;
       await world!.choose(selected);
       if (ticket !== revision || closed || !relay) return;
       c = newClimb(false, selected, relay.course);
@@ -587,7 +621,7 @@ export function openDash(
       <button class="${code ? "gold" : "teal"}" data-dash="join">${code && code === previousCode() ? "Rejoin" : "Join"}</button></div>
       <small class="room-status" role="status">Use a dinosaur instead of your name.</small>
       ${standalone ? '<button class="link local" data-dash="local">One screen · Take turns</button>' : ""}
-      ${code ? '<button class="link" data-dash="create">Start a new room</button>' : ""}<button class="link" data-dash="reset">Back to Dino Dash</button></div>`;
+      ${code ? createRoom : ""}<button class="link" data-dash="reset">Back to Dino Dash</button></div>`;
     (find("input") as HTMLInputElement).value = code;
   }
   function disconnect() {
@@ -712,7 +746,7 @@ export function openDash(
         : "";
       const picker =
         '<div class="dino-options" aria-label="Choose your dinosaur">' +
-        [0, 1, 2]
+        [0, 1, 2, 3]
           .map((i) => {
             const taken = r.players.some((p) => p.dino === i);
             const state =
@@ -725,7 +759,7 @@ export function openDash(
                     : taken
                       ? "Ask to swap"
                       : "Choose";
-            return `<button data-dash="choose" data-accept="${state === "Accept swap"}" data-dino="${i}" aria-pressed="${i === r.me}">${portrait(i)}<b>${name(i)}</b><small>${state}</small></button>`;
+            return `<button data-dash="choose" data-accept="${state === "Accept swap"}" data-dino="${i}" aria-pressed="${i === r.me}" aria-label="${name(i)} · ${state}">${portrait(i)}<b>${["T. rex", "Raptor", "Trike", "Anky"][i]}</b><small>${state}</small></button>`;
           })
           .join("") +
         "</div>";
@@ -757,7 +791,7 @@ export function openDash(
       if (!view.startsWith("count")) track?.hush();
       if (view === "count" + seconds) return;
       view = "count" + seconds;
-      panel.innerHTML = `<div class="dash-sheet countdown">${r.cup ? `<p>Climb ${leg + 1} of 3</p><h2>${climbs[leg]}</h2>` : ""}<strong>${seconds}</strong><p>You’re ${tag(r.me)}. Race in the front lane!<br/>Jump, bounce and duck the dragon!<br/>Tap or press Space for both.</p></div>`;
+      panel.innerHTML = `<div class="dash-sheet countdown">${r.cup ? `<p>Climb ${leg + 1} of 3</p><h2>${climbs[leg]}</h2>` : ""}<strong>${seconds}</strong><p>You’re ${tag(r.me)}. Race in the front lane!<br/>Space to jump or duck.<br/>↓ Cave · Catch a blue star, then → Ice</p></div>`;
       return;
     }
     const results = standings(r.players, r.ms, r.course).filter(
@@ -879,6 +913,17 @@ export function openDash(
     },
     options,
   );
+  function special(op: "tunnel" | "ice") {
+    if (
+      mode !== "run" ||
+      c.done ||
+      (op === "ice" ? !c.ice || c.frozen || c.caught : !caveOpen(c))
+    )
+      return;
+    if (network) void network.move(op);
+    else if (op === "tunnel") dive(c);
+    else fire(c);
+  }
   function move() {
     if (mode !== "run" || c.done || c.queued || c.jump || c.duck || c.caught)
       return;
@@ -895,6 +940,10 @@ export function openDash(
       );
       if (target?.dataset.dash !== "sound") track?.unlock(audio.sound);
       switch (target?.dataset.dash) {
+        case "tunnel":
+        case "ice":
+          special(target.dataset.dash);
+          break;
         case "music":
           track?.toggleMusic();
           target.setAttribute("aria-pressed", String(track?.music));
@@ -1014,7 +1063,7 @@ export function openDash(
         }
         case "prev":
         case "next":
-          selected = (selected + (target.dataset.dash === "next" ? 1 : 2)) % 3;
+          selected = (selected + (target.dataset.dash === "next" ? 1 : 3)) % 4;
           ready();
           track?.cue("pick", selected);
           find('[data-dash="' + target.dataset.dash + '"]').focus({
@@ -1038,6 +1087,7 @@ export function openDash(
           relay = {
             course: Math.floor((Date.now() + 3 * 86400000) / 604800000),
             results: [],
+            first: selected,
           };
           environment = relay.course % 3;
           handoff();
@@ -1085,7 +1135,13 @@ export function openDash(
         (e.target as HTMLElement)?.closest?.('[data-dash="sound"]')
       )
         return;
-      if (mode === "run" && ["Space", "ArrowUp"].includes(e.code)) {
+      if (
+        mode === "run" &&
+        (e.code === "ArrowDown" || e.code === "ArrowRight")
+      ) {
+        e.preventDefault();
+        if (!e.repeat) special(e.code === "ArrowDown" ? "tunnel" : "ice");
+      } else if (mode === "run" && ["Space", "ArrowUp"].includes(e.code)) {
         e.preventDefault();
         if (!e.repeat) move();
       } else if (!e.repeat && (e.key === "Escape" || e.code === "KeyP")) {

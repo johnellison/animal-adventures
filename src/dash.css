@@ -1009,10 +1009,60 @@
 .dash-chain:empty {
   display: none;
 }
-@media (max-height: 540px) {
+@media (max-height: 540px) and (orientation: landscape) {
   .dash-chain {
     position: absolute;
     left: 3%;
     bottom: 0;
+  }
+}
+.race-actions {
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+.dash-bottom .race-actions .cave-key,
+.dash-bottom .race-actions .ice-key {
+  position: absolute;
+  padding: 0.5em 0.42em;
+  font: 600 clamp(15px, 2vw, 24px) var(--head);
+  min-height: 46px;
+  min-width: 0;
+  white-space: nowrap;
+  border-radius: 1.6em;
+  border: 2px solid #f1ffff;
+  box-shadow: 0 4px 0 #152444;
+}
+.cave-key {
+  right: calc(100% + 8px);
+  background: #653592;
+  color: white;
+}
+.ice-key {
+  left: calc(100% + 8px);
+  background: #79edff;
+  color: #123459;
+}
+.ice-key svg {
+  width: 1em;
+  height: 1em;
+  vertical-align: middle;
+}
+.dino-options button[data-dino] {
+  min-width: 0;
+}
+@media (max-width: 410px) {
+  .dash-bottom .race-actions [data-dash="jump"] {
+    min-width: 0;
+    width: 43vw;
+    padding-inline: 3px;
+  }
+  .dino-options button[data-dino] small {
+    font-size: 11px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .dash-chain {
+    bottom: 56px;
   }
 }
