@@ -416,9 +416,11 @@ test("fire slows ground speed briefly and a jump or super boost evades it", () =
       expect(target.scorch).toBeGreaterThan(0);
       const at = target.distance;
       advanceClimb(target, 0.5);
-      expect(target.distance - at).toBeLessThan(3);
+      expect(target.distance - at).toBeCloseTo(1.2, 4);
       expect(target.distance).toBeGreaterThan(at);
       advanceClimb(target, 1);
+      expect(target.scorch).toBeGreaterThan(0);
+      advanceClimb(target, 0.35);
       expect(target.scorch).toBe(0);
     } else {
       expect(target.evaded).toBeGreaterThan(0);
@@ -478,7 +480,11 @@ test("a second shot can launch immediately after impact or a dodge", () => {
     c.heldAt = 1;
     const input = powerInput();
     input.press(c, 0);
-    const tick = (now: number) => input.tick(c, [b], now, () => fire(c, [b]));
+    const tick = (now: number) =>
+      input.tick(c, [b], now, () => {
+        fire(c, [b]);
+        return true;
+      });
     expect(tick(0)).toBe("queued");
     expect(c.shots).toBe(0);
     advanceClimb(b, flightTime + 0.01);
@@ -494,7 +500,7 @@ test("a second shot can launch immediately after impact or a dodge", () => {
   }
 });
 
-test("a queued fireball waits for the same route and survives a late dive correction", () => {
+test("one fireball waits for the same route without firing twice after a lost reply", () => {
   const c = newClimb(false, 1, 0);
   const r = newClimb(false, 2, 0);
   c.item = "fire";
@@ -502,12 +508,18 @@ test("a queued fireball waits for the same route and survives a late dive correc
   const input = powerInput();
   input.press(c, 0);
   let sent = 0;
-  const tick = (now: number) => input.tick(c, [r], now, () => sent++);
+  const tick = (now: number) =>
+    input.tick(c, [r], now, () => {
+      sent++;
+      return true;
+    });
   tick(0);
   c.item = "";
   tick(40);
   c.item = "fire";
   r.caveEnd = 60;
+  expect(tick(700)).toBe("ready");
+  input.press(c, 710);
   expect(tick(750)).toBe("queued");
   expect(sent).toBe(1);
   r.distance = 61;
@@ -543,4 +555,49 @@ test("replays keep their starting rules when a third racer follows up with ice",
   expect(current[1].immune).toBe(0);
   expect(prior[1].immune).toBeGreaterThan(4);
   expect(replay(players, 7000, 0, true, true, true)).toEqual(current);
+});
+
+test("one press waits out a local throttle but never resubmits after a lost response", () => {
+  const player = {
+    dino: 0,
+    ready: true,
+    left: false,
+    jumps: [1940, 4800, 7200, 8580, 10700],
+    shots: [] as number[],
+  };
+  const rival = { dino: 1, ready: true, left: false, jumps: [] };
+  const state = (at: number) => standings([player, rival], at, 0);
+  const input = powerInput();
+  const sent: number[] = [];
+  const tick = (at: number) => {
+    const [c, r] = state(at);
+    return input.tick(c, [r], at, () => {
+      if (at < 10350) return false;
+      sent.push(at);
+      return true;
+    });
+  };
+  input.press(state(10200)[0], 10200);
+  expect(tick(10200)).toBe("queued");
+  expect(sent).toHaveLength(0);
+  tick(10350);
+  player.shots = [...sent];
+  tick(11700);
+  player.shots = [];
+  tick(11750);
+  player.shots = [...sent];
+  expect(sent).toEqual([10350]);
+  expect(held(state(11760)[0])).toBe("boost");
+});
+
+test("old races retain the original fire slowdown and duration", () => {
+  const c = newClimb(false, 1, 0);
+  c.rapid = false;
+  c.burning = true;
+  c.incoming = 0.01;
+  advanceClimb(c, 1);
+  expect(c.distance).toBeCloseTo(4.32, 4);
+  expect(c.scorch).toBeGreaterThan(0);
+  advanceClimb(c, 0.5);
+  expect(c.scorch).toBe(0);
 });

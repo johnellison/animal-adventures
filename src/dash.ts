@@ -347,7 +347,7 @@ export function openDash(
         ?.map((o) => {
           const gap = Math.round(o.distance - c.distance);
           return (
-            marks[o.dino] +
+            (o.frozen ? "❄" : o.scorch ? "🔥" : marks[o.dino]) +
             " " +
             ["Rex", "Raptor", "Trike", "Anky"][o.dino] +
             " ★" +
@@ -389,8 +389,9 @@ export function openDash(
     const ice = find('[data-dash="ice"]');
     const tunnel = find('[data-dash="tunnel"]');
     const state = powerKey.tick(c, others, performance.now(), () => {
-      if (network) void network.move("ice");
-      else fire(c);
+      if (network) return network.move("ice");
+      fire(c);
+      return true;
     });
     const power = held(c),
       prize = pickup(c, c.passed);
@@ -519,7 +520,9 @@ export function openDash(
         ? "❄ Thawing…"
         : c.incoming
           ? c.burning
-            ? "Fire! Jump!"
+            ? warning || c.duck
+              ? "Fire!"
+              : "Fire! Jump!"
             : "❄ Ice incoming"
           : c.flight
             ? c.fiery
@@ -534,7 +537,7 @@ export function openDash(
                 : c.evaded
                   ? "Fire dodged!"
                   : c.scorch
-                    ? "Warming up…"
+                    ? "🔥 Slowed!"
                     : underground(c)
                       ? "◆ Crystal cave"
                       : chain;

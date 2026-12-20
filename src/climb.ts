@@ -19,11 +19,10 @@ export type Entrant = {
 // a delayed dive, a thaw or a rival's shot can't spend a different pickup.
 export function powerInput() {
   let station = -1,
-    until = 0,
-    retryAt = 0;
+    until = 0;
   function clear() {
     station = -1;
-    until = retryAt = 0;
+    until = 0;
   }
   function press(c: Climb, now: number) {
     if (c.done || !held(c)) return;
@@ -35,22 +34,15 @@ export function powerInput() {
     c: Climb,
     rivals: Climb[] | undefined,
     now: number,
-    use: () => void,
+    use: () => boolean,
   ) {
-    if (c.done || station !== c.heldAt || now >= until) clear();
-    // An optimistic shot can disappear when a late cave entry arrives.
-    // Remember the original station while the server settles that shot.
-    if (!held(c)) return "end";
     const target = aim(c, rivals);
-    if (target === "end") clear();
+    if (target === "end" || station !== c.heldAt || now >= until) clear();
     if (target === "end") return "end";
     if (station < 0) return "ready";
-    if (target !== "wait" && now >= retryAt) {
-      // Replays include pending moves immediately. Leave room for the
-      // server's 500 ms input interval if an attempt was rejected.
-      retryAt = now + 550;
-      use();
-    }
+    // A local throttle may defer dispatch. After dispatch only transport
+    // retries of the original timestamp are safe, even if prediction rolls back.
+    if (target !== "wait" && use()) clear();
     return "queued";
   }
   return { clear, press, tick };

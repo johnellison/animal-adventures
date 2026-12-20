@@ -45,7 +45,101 @@ const amber = new T.MeshBasicMaterial({ color: 0xffa719 });
 const flash = new T.MeshBasicMaterial({ color: 0xfff69b });
 const spark = new T.OctahedronGeometry(1);
 function strideRate(c: Climb) {
-  return c.surge ? 1.55 : c.scorch && !c.jump ? 0.72 : c.boost ? 1.22 : 1;
+  if (c.scorch && !c.jump) return c.rapid ? 0.4 : 0.72;
+  return c.surge ? 1.55 : c.boost ? 1.22 : 1;
+}
+// A low wreath leaves the face and player badge readable. Build the
+// tapered flames once, then spin them inside an elliptical parent so the
+// fire follows the runner's body without crossing into the next lane.
+function fireWreath() {
+  const xyz: number[] = [],
+    rgb: number[] = [],
+    faces: number[] = [];
+  const heat = [0xff7b11, 0xfff7a3, 0xffae0d, 0xff4314].map(
+    (hex) => new T.Color(hex),
+  );
+  const tongues = 13,
+    width = (2 * Math.PI) / tongues;
+  for (let i = 0; i < tongues; i++) {
+    const h = 0.64 + 0.72 * (0.5 + 0.5 * Math.sin(i * 8.32));
+    const start = xyz.length / 3;
+    for (const [j, [angle, rise, radius]] of [
+      [0, 0.09, 0.92],
+      [1, 0.09, 0.92],
+      [0, 0.26, 1],
+      [1, 0.26, 1],
+      [0.15, 0.31 + 0.16 * h, 1.03],
+      [0.88, 0.31 + 0.16 * h, 1.03],
+      [1.12, 0.26 + h, 0.96],
+    ].entries()) {
+      const a = (i + angle) * width;
+      xyz.push(radius * Math.cos(a), rise, radius * Math.sin(a));
+      const color = heat[Math.floor(j / 2)];
+      rgb.push(color.r, color.g, color.b);
+    }
+    for (let j = 0; j < 5; j++)
+      faces.push(start + j, start + j + 1, start + j + 2);
+  }
+  const shape = new T.BufferGeometry();
+  shape.setAttribute("position", new T.Float32BufferAttribute(xyz, 3));
+  shape.setAttribute("color", new T.Float32BufferAttribute(rgb, 3));
+  shape.setIndex(faces);
+  return shape;
+}
+const wreath = fireWreath();
+const flamePaint = new T.MeshBasicMaterial({
+  vertexColors: true,
+  side: T.DoubleSide,
+});
+const puffShape = new T.DodecahedronGeometry(1);
+const puffPaint = new T.MeshBasicMaterial();
+function impact(base: T.Group) {
+  const effect = new T.Group(),
+    ring = new T.Group();
+  const fire = new T.Mesh(wreath, flamePaint);
+  const puffs = new T.InstancedMesh(puffShape, puffPaint, 9);
+  const place = new T.Object3D();
+  // All particles stay attached to the visible actor and share one draw.
+  puffs.frustumCulled = false;
+  const colors = [flare.color, amber.color, flash.color];
+  for (let i = 0; i < puffs.count; i++) puffs.setColorAt(i, colors[i % 3]);
+  ring.add(fire);
+  effect.add(ring, puffs);
+  effect.visible = false;
+  base.add(effect);
+  return (
+    remaining: number,
+    duration: number,
+    lift: number,
+    reduce: boolean,
+  ) => {
+    effect.visible = remaining > 0;
+    if (!effect.visible) return;
+    const age = reduce ? 0 : Math.max(0, duration - remaining);
+    const burst = reduce ? 0 : Math.max(0, 1 - age / 0.3);
+    const fade = reduce ? 1 : Math.min(1, remaining / 0.17);
+    effect.position.y = lift;
+    ring.scale.set(
+      1.87 + 0.42 * burst,
+      (1 + 0.36 * burst + 0.06 * Math.sin(age * 14)) * fade,
+      1.03,
+    );
+    fire.rotation.y = -age * 2.9;
+    puffs.count = reduce ? 3 : 9;
+    for (let i = 0; i < puffs.count; i++) {
+      const u = (age * 1.6 + i * 0.382) % 1;
+      const size = (0.1 + 0.16 * (1 - u)) * (i % 3 === 2 ? 0.58 : 1) * fade;
+      place.position.set(
+        -1.15 - 1.85 * u,
+        0.8 + u * 1.54 + 0.27 * Math.cos(i * 5),
+        0.82 * Math.sin(i * 9),
+      );
+      place.scale.set(size, size * 1.2, size);
+      place.updateMatrix();
+      puffs.setMatrixAt(i, place.matrix);
+    }
+    puffs.instanceMatrix.needsUpdate = true;
+  };
 }
 async function dinosaur(index: number) {
   const skin = racers[index];
@@ -102,6 +196,7 @@ async function dinosaur(index: number) {
   ice.scale.set(2.72, 1.69, 1.36);
   ice.visible = false;
   base.add(body, shadow, ice);
+  const showImpact = impact(base);
   const streaks = Array.from({ length: 4 }, () => {
     const streak = new T.Mesh(spark, amber);
     streak.visible = false;
@@ -145,7 +240,8 @@ async function dinosaur(index: number) {
     smooth = false,
     reduce = false,
     frozen = !!state?.frozen,
-    scorched = !!state?.scorch,
+    scorch = state?.scorch ?? 0,
+    rapid = !!state?.rapid,
   ) {
     // Ease corrections from delayed remote inputs without changing scores.
     if (smooth && Math.abs(base.position.x - x) < 14)
@@ -189,20 +285,21 @@ async function dinosaur(index: number) {
     run.timeScale = run.getClip().duration * 2.05 * rate * (air ? 0.53 : 1);
     ice.visible = frozen;
     ice.position.y = lift + 1;
+    showImpact(
+      frozen || state?.done ? 0 : scorch,
+      rapid ? 1.8 : 1.4,
+      lift,
+      reduce,
+    );
     const surge = !!state?.surge;
     for (const [i, streak] of streaks.entries()) {
-      streak.visible =
-        !!rate && !frozen && (surge || scorched) && (!reduce || i < 2);
+      streak.visible = !!rate && !frozen && surge && (!reduce || i < 2);
       if (!streak.visible) continue;
       const t = reduce ? 0.5 : ((state?.seconds ?? x / 6) * 2.3 + i * 0.31) % 1;
       const size = 0.07 + (1 - t) * 0.047;
-      streak.material = surge ? (i % 2 ? flash : amber) : i % 2 ? amber : flare;
-      streak.scale.set(surge ? 1.13 - 0.4 * t : size, size * 0.72, size * 0.75);
-      streak.position.set(
-        -1.28 - (surge ? 1.7 : 0.48) * t,
-        lift + 0.26 + i * 0.32 + (surge ? 0 : t * 0.38),
-        0.56,
-      );
+      streak.material = i % 2 ? flash : amber;
+      streak.scale.set(1.13 - 0.4 * t, size * 0.72, size * 0.75);
+      streak.position.set(-1.28 - 1.7 * t, lift + 0.26 + i * 0.32, 0.56);
     }
     if (!frozen) {
       mixer.update(dt);
@@ -437,13 +534,20 @@ export function dashScene() {
         c.rival,
         -1.55,
         gap === undefined ? 0 : 0.5 + (gap - c.rival) / 7.6,
-        running && c.rival < finish ? 0.93 : 0,
+        running && c.rival < finish
+          ? c.pipScorch
+            ? c.rapid
+              ? 0.4
+              : 0.72
+            : 0.93
+          : 0,
         dt,
         undefined,
         false,
         reduce,
         !!c.pipFrozen,
-        !!c.pipScorch,
+        c.pipScorch,
+        c.rapid,
       );
     }
     steps.forEach(

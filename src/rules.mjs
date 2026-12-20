@@ -202,6 +202,7 @@ export function pickup(c, index) {
 }
 export const flightTime = 1.05;
 const freezeTime = 0.85;
+const scorchTime = 1.8;
 /** @param {ReturnType<typeof newClimb>} c */
 export function underground(c) {
   return c.distance < c.caveEnd;
@@ -358,12 +359,12 @@ export function advanceClimb(c, duration) {
     if (c.flight) {
       c.flight = Math.max(0, c.flight - dt);
       if (!c.flight && c.target === 4) {
-        if (c.fiery) c.pipScorch = 1.4;
+        if (c.fiery) c.pipScorch = scorchTime;
         else c.pipFrozen = freezeTime;
       }
     }
     if (c.pipScorch) {
-      c.pipDelay += 0.35 * Math.min(dt, c.pipScorch);
+      c.pipDelay += 0.6 * Math.min(dt, c.pipScorch);
       c.pipScorch = Math.max(0, c.pipScorch - dt);
     }
     c.scorch = Math.max(0, c.scorch - dt);
@@ -379,7 +380,7 @@ export function advanceClimb(c, duration) {
       if (!c.incoming) {
         if (c.burning) {
           if (jumpHeight(c.jump / airtime) > 0.4 || c.surge) c.evaded = 0.88;
-          else c.scorch = 1.4;
+          else c.scorch = c.rapid ? scorchTime : 1.4;
         } else c.frozen = freezeTime;
         // Preserve replays for races started before the shield was retired.
         if (!c.rapid) c.immune = 5;
@@ -422,7 +423,9 @@ export function advanceClimb(c, duration) {
     const speed = c.surge
       ? 1.7
       : c.scorch && !c.jump
-        ? 0.72
+        ? c.rapid
+          ? 0.4
+          : 0.72
         : c.boost
           ? 1.22
           : 1;

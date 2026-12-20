@@ -249,10 +249,9 @@ export function connectRoom(
       throw e;
     }
   }
-  async function move(op: "jump" | "tunnel" | "ice" = "jump") {
+  function move(op: "jump" | "tunnel" | "ice" = "jump") {
     const kind = op === "jump" ? "jumps" : op === "ice" ? "shots" : "tunnels";
-    const at = elapsed(),
-      round = room?.round;
+    const at = elapsed();
     if (
       !room?.start ||
       room.final ||
@@ -260,13 +259,22 @@ export function connectRoom(
       at >= timeout ||
       at - lastMove[op] < (op === "jump" ? 160 : 500)
     )
-      return;
+      return false;
     lastMove[op] = at;
     pending[kind].add(at);
+    void sendMove(op, kind, at, room.round);
+    return true;
+  }
+  async function sendMove(
+    op: "jump" | "tunnel" | "ice",
+    kind: keyof typeof pending,
+    at: number,
+    round: number,
+  ) {
     try {
       for (
         let retry = 0;
-        retry < 3 && !closed && room.round === round && elapsed() - at < 1950;
+        retry < 3 && !closed && room?.round === round && elapsed() - at < 1950;
         retry++
       ) {
         try {
@@ -279,7 +287,7 @@ export function connectRoom(
         }
       }
     } finally {
-      if (!closed && room.round === round) {
+      if (!closed && room?.round === round) {
         pending[kind].delete(at);
         if (
           !room.players.find((p) => p.dino === room!.me)?.[kind]?.includes(at)
