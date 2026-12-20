@@ -283,6 +283,12 @@ export function openDash(
           (network ? '<span class="live-label">Live</span>' : pause),
       ) +
       '<div class="race-scores"></div><div class="arrival"></div><div class="recovery" role="status"></div>' +
+      [0, 1]
+        .map(
+          (i) =>
+            `<button class="tunnel-mouth" data-dash="hole" data-mouth="${i}" aria-label="Dive into the crystal cave" hidden><svg viewBox="0 0 60 58" aria-hidden="true"><path d="M8 8 30 23 52 8 M8 28 30 43 52 28"/><path d="M8 8 30 23 52 8 M8 28 30 43 52 28"/></svg></button>`,
+        )
+        .join("") +
       `<div class="dash-bottom"><span class="dash-chain"></span><span class="dash-tip"></span><div class="race-actions"><button data-dash="tunnel" class="cave-key" hidden>↓ Cave</button><button data-dash="jump" class="gold">${icon(ArrowUp)} Jump</button><button data-dash="ice" class="ice-key" hidden>${icon(Snowflake)} Ice →</button></div></div>`;
     stats();
   }
@@ -339,7 +345,7 @@ export function openDash(
             ["Rex", "Raptor", "Trike", "Anky"][o.dino] +
             " ★" +
             o.stars +
-            " " +
+            (underground(o) ? " ↓ " : " ") +
             (o.done
               ? "✓"
               : c.done
@@ -794,7 +800,7 @@ export function openDash(
       panel.innerHTML = `<div class="dash-sheet countdown">${r.cup ? `<p>Climb ${leg + 1} of 3</p><h2>${climbs[leg]}</h2>` : ""}<strong>${seconds}</strong><p>You’re ${tag(r.me)}. Race in the front lane!<br/>Space to jump or duck.<br/>↓ Cave · Catch a blue star, then → Ice</p></div>`;
       return;
     }
-    const results = standings(r.players, r.ms, r.course).filter(
+    const results = standings(r.players, r.ms, r.course, !!r.shelter).filter(
       (p) =>
         p.done || !r.players.find((player) => player.dino === p.dino)?.left,
     );
@@ -898,6 +904,17 @@ export function openDash(
       environment,
       podium,
     );
+    for (const [i, target] of world!.entrances.entries()) {
+      const button = panel.querySelector<HTMLElement>(
+        '[data-mouth="' + i + '"]',
+      );
+      if (!button) continue;
+      button.hidden = !target.visible;
+      if (!target.visible) continue;
+      button.style.width = target.size + "px";
+      button.style.transform =
+        "translate(" + target.x + "px," + target.y + "px) translate(-50%,-68%)";
+    }
   }
   // Touch down predicts immediately. The synthetic click is ignored in the
   // same turn so one gesture cannot turn into two actions.
@@ -905,7 +922,17 @@ export function openDash(
   panel.addEventListener(
     "pointerdown",
     (e) => {
-      if (mode !== "run" || e.pointerType !== "touch" || !e.isPrimary) return;
+      if (mode !== "run" || !e.isPrimary) return;
+      if (
+        e.button === 0 &&
+        (e.target as HTMLElement).closest("[data-dash=hole]")
+      ) {
+        e.preventDefault();
+        touched = performance.now();
+        special("tunnel");
+        return;
+      }
+      if (e.pointerType !== "touch") return;
       const target = (e.target as HTMLElement).closest<HTMLElement>("button");
       if (target && target.dataset.dash !== "jump") return;
       touched = performance.now();
@@ -940,6 +967,9 @@ export function openDash(
       );
       if (target?.dataset.dash !== "sound") track?.unlock(audio.sound);
       switch (target?.dataset.dash) {
+        case "hole":
+          if (!e.detail) special("tunnel");
+          break;
         case "tunnel":
         case "ice":
           special(target.dataset.dash);

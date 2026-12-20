@@ -303,3 +303,62 @@ test("the dragon breathes fire during the duck cue and never inside the cave", a
   show(c, 1.7, false);
   expect(flame.visible).toBe(false);
 });
+
+test("ice stays on one route and taking cover cancels a shot in flight", () => {
+  const setup = (dino: number) => {
+    const c = newClimb(false, dino, 7);
+    c.distance = c.attacks[0] - 18;
+    c.passed = c.logs.filter((x) => x < c.distance).length;
+    c.ice = true;
+    return c;
+  };
+  const a = setup(0),
+    b = setup(3),
+    c = setup(2);
+  fire(a, [b]);
+  expect(b.incoming).toBeGreaterThan(0);
+  dive(b, [a, b, c]);
+  expect(a.flight).toBe(0);
+  expect(b.incoming).toBe(0);
+  fire(c, [b]);
+  expect(c.ice).toBe(true);
+  fire(b, [a, c]);
+  expect(b.ice).toBe(true);
+  dive(c, [a, b, c]);
+  fire(c, [a, b]);
+  expect(c.target).toBe(3);
+  advanceClimb(b, flightTime + 0.1);
+  expect(b.frozen).toBeGreaterThan(0);
+  const d = setup(1);
+  fire(d, [a]);
+  dive(d, [a, d]);
+  advanceClimb(a, flightTime + 0.1);
+  expect(a.frozen).toBe(0);
+});
+test("a late cave command changes shared ice outcomes without changing old races", () => {
+  const r = newClimb(false, 0, 18);
+  const jumps: number[] = [];
+  let t = 0;
+  for (; t < 30000; t += 20) {
+    if (caveOpen(r) && r.ice && r.attacks[0] - r.distance < 24) break;
+    if (
+      !r.jump &&
+      !r.queued &&
+      r.logs[r.passed] - r.distance <= takeoff(r.kinds[r.passed])
+    ) {
+      act(r);
+      jumps.push(t);
+    }
+    advanceClimb(r, 0.02);
+  }
+  expect(t).toBeLessThan(30000);
+  const a = { dino: 0, jumps, shots: [t], ready: true, left: false },
+    b = { dino: 1, jumps, tunnels: [] as number[], ready: true, left: false };
+  const replay = raceReplay();
+  expect(replay([a, b], t + 1200, 18)[1].frozen).toBeGreaterThan(0);
+  b.tunnels.push(t + 270);
+  expect(replay([a, b], t + 1200, 18)[1].frozen).toBe(0);
+  expect(replay([a, b], t + 1200, 18, false)[1].frozen).toBeGreaterThan(0);
+  b.tunnels[0] = t;
+  expect(replay([a, b], t + 1200, 18)[0].ice).toBe(true);
+});

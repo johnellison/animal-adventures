@@ -6,6 +6,8 @@ import { altitude, bend, ridge, slope } from "./ridge";
 import { dragon } from "./dragon";
 import {
   airtime,
+  caveOpen,
+  sameRoute,
   underground,
   flightTime,
   finish,
@@ -181,6 +183,60 @@ async function dinosaur(index: number) {
   return { base, update, badge, body };
 }
 
+// Two mouths lead into the same crystal tunnel. The first appears before
+// the last jump, the second after landing. Keep them clear of takeoff pads.
+function tunnelMouth() {
+  const mouth = new T.Group();
+  const disc = new T.CircleGeometry(1, 24);
+  const stone = new T.DodecahedronGeometry(1);
+  const crystal = new T.OctahedronGeometry(1);
+  // Nested rims darken toward the shaft. The raised back edge keeps the
+  // opening legible even with the low solo camera.
+  for (const [size, height, color] of [
+    [1, 0.06, 0x2c1553],
+    [0.94, 0.08, 0x49fff2],
+    [0.89, 0.1, 0x5540ae],
+    [0.78, 0.12, 0x291457],
+    [0.68, 0.14, 0x090720],
+  ]) {
+    const ring = new T.Mesh(disc, new T.MeshBasicMaterial({ color }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.scale.set(2.1 * size, 1.61 * size, 1);
+    ring.position.set(0, height, (1 - size) * 0.58);
+    mouth.add(ring);
+  }
+  const rock = [0x443374, 0x584487, 0x7663ad].map(
+    (color) => new T.MeshLambertMaterial({ color, flatShading: true }),
+  );
+  const gems = [0x36eefe, 0xd677ff].map(
+    (color) =>
+      new T.MeshLambertMaterial({
+        color,
+        emissive: color,
+        emissiveIntensity: 0.36,
+        flatShading: true,
+      }),
+  );
+  for (let i = 0; i < 16; i++) {
+    const a = (i * Math.PI) / 8,
+      back = Math.max(0, -Math.sin(a));
+    const stoneWall = new T.Mesh(stone, rock[i % 3]);
+    stoneWall.position.set(2.15 * Math.cos(a), 0.05, 1.64 * Math.sin(a));
+    stoneWall.scale.set(0.34, 0.18 + back * (0.32 + 0.18 * (i % 2)), 0.51);
+    stoneWall.rotation.y = -a;
+    mouth.add(stoneWall);
+    if (back > 0.25 && i !== 12) {
+      const shard = new T.Mesh(crystal, gems[i % 2]);
+      shard.scale.set(0.23, i % 2 ? 0.7 : 1.04, 0.24);
+      shard.position.copy(stoneWall.position);
+      shard.position.y = 0.42;
+      shard.rotation.z = 0.55 * Math.cos(a);
+      mouth.add(shard);
+    }
+  }
+  return mouth;
+}
+
 // Reuse this scene across visits. Loading an alternate racer never changes
 // the model shown on a wildlife card or a newer selection in the race.
 export function dashScene() {
@@ -188,6 +244,11 @@ export function dashScene() {
     camera = new T.PerspectiveCamera(43, 1, 0.1, 240);
   const { distant, hurdles, dress } = ridge(scene);
   const fly = dragon(scene);
+  const holes = [tunnelMouth(), tunnelMouth()];
+  scene.add(...holes);
+  const center = new T.Vector3(),
+    edge = new T.Vector3();
+  const entrances = holes.map(() => ({ visible: false, x: 0, y: 0, size: 0 }));
   const cache = new Map<number, ReturnType<typeof dinosaur>>();
   function get(index: number) {
     if (!cache.has(index)) {
@@ -322,12 +383,13 @@ export function dashScene() {
       false,
       reduce,
     );
-    rival.base.visible = !intro && !competitors;
+    rival.base.visible = !intro && !competitors && !below;
     for (const d of lineup.values()) if (d !== player) d.base.visible = false;
     if (competitors)
       for (const [i, other] of competitors.entries()) {
         const remote = lineup.get(other.dino)!;
-        remote.base.visible = !intro && Math.abs(other.distance - x) < 24;
+        remote.base.visible =
+          !intro && sameRoute(c, other) && Math.abs(other.distance - x) < 24;
         if (!remote.base.visible) continue;
         remote.update(
           other.distance,
@@ -397,7 +459,7 @@ export function dashScene() {
         return v.set(d, altitude(d) + 1.35, bend(d));
       }
       for (const r of runners) {
-        if (!r.flight || r.done) continue;
+        if (!r.flight || r.done || !sameRoute(c, r)) continue;
         point(r.dino, from);
         point(r.target, to);
         shots[r.dino].forEach((ball, i) => {
@@ -489,7 +551,33 @@ export function dashScene() {
       .applyQuaternion(camera.quaternion)
       .add(camera.position);
     sun.quaternion.copy(camera.quaternion);
+    // Project the road openings into the same viewport as the touch controls.
+    // Reuse the world coordinates after any resize or camera movement.
+    const available = running && caveOpen(c);
+    if (available) camera.updateMatrixWorld();
+    for (const [i, hole] of holes.entries()) {
+      const target = entrances[i];
+      const at = c.attacks[c.dragon] - (i ? 5.7 : 23.8);
+      const gap = at - x;
+      target.visible = hole.visible = available && gap >= -3.8 && gap < 21;
+      if (!hole.visible) continue;
+      hole.position.set(at, altitude(at) + 0.09, bend(at) + 1.34);
+      hole.rotation.z = slope(at);
+      const width = renderer.domElement.clientWidth;
+      const height = renderer.domElement.clientHeight;
+      center.copy(hole.position).project(camera);
+      edge.set(at + 2, altitude(at + 2), hole.position.z).project(camera);
+      target.x = (center.x + 1) * width * 0.5;
+      target.y = (1 - center.y) * height * 0.5;
+      target.size = Math.max(54, Math.abs(edge.x - center.x) * width);
+      target.visible =
+        gap >= -1.6 &&
+        target.x > 0 &&
+        target.x < width &&
+        target.y > 0 &&
+        target.y < height;
+    }
     renderer.render(scene, camera);
   }
-  return { choose, render, prepare };
+  return { choose, render, prepare, entrances };
 }

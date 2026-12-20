@@ -3,6 +3,7 @@ import { timeout, type Entrant, type Score } from "./climb";
 export type Room = {
   code: string;
   version: number;
+  shelter?: boolean;
   course: number;
   round: number;
   start: number;
@@ -117,6 +118,7 @@ export function connectRoom(
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           rules: 6,
+          shelter: true,
           resume:
             op === "join" && prior && prior.split(":")[1] === key
               ? prior.split(":").length === 3

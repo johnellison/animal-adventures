@@ -245,3 +245,39 @@ test("an old seat can reopen its invite without interrupting the old room", asyn
     ).rejects.toThrow(/full/);
   }
 });
+
+test("cave protection changes only at the next race after the last player refreshes", async () => {
+  const store = storage(),
+    key = "a".repeat(32),
+    guest = "b".repeat(32);
+  const { code } = await update(store, {
+    op: "create",
+    rules: 6,
+    key,
+    shelter: true,
+    cup: true,
+  });
+  const call = (op: string, k: string, now = Date.now(), shelter = true) =>
+    update(
+      store,
+      {
+        rules: 6,
+        op,
+        code,
+        key: k,
+        current: k === key ? 0 : 1,
+        round: 1,
+        shelter,
+      },
+      now,
+    );
+  await call("join", guest, Date.now(), false);
+  await call("ready", key);
+  await call("ready", guest);
+  const start = await call("start", key);
+  expect(start.shelter).toBe(false);
+  expect((await call("join", guest)).shelter).toBe(false);
+  await call("sync", guest, start.start + timeout + 2300);
+  const next = await call("again", key, start.start + timeout + 3000);
+  expect(next.shelter).toBe(true);
+});

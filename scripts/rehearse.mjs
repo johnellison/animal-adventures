@@ -257,6 +257,14 @@ try {
           .catch(() => {});
       }
     };
+    const frozen = Promise.race(
+      [phone, tablet].map((p) =>
+        p
+          .locator(".dash-chain")
+          .filter({ hasText: "Thawing" })
+          .waitFor({ timeout: 38000 }),
+      ),
+    );
     const specials = async (p, i) => {
       const use = async (action, key) => {
         const button = btn(p, action);
@@ -273,6 +281,7 @@ try {
           .waitFor();
         await shot("ice" + round);
       }
+      await frozen;
       await use("tunnel", "ArrowDown");
       await p
         .locator(".dash-chain")
@@ -280,18 +289,7 @@ try {
         .waitFor();
       if (!i) await shot("cave" + round);
     };
-    const actions = Promise.all([
-      specials(host, 0),
-      specials(phone, 1),
-      Promise.race(
-        [phone, tablet].map((p) =>
-          p
-            .locator(".dash-chain")
-            .filter({ hasText: "Thawing" })
-            .waitFor({ timeout: 38000 }),
-        ),
-      ),
-    ]);
+    const actions = Promise.all([specials(host, 0), specials(phone, 1)]);
     actions.catch(() => {});
     const driveAll = all(drive);
     driveAll.catch(() => {});

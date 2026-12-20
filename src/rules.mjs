@@ -138,6 +138,7 @@ export function newClimb(
     boost: 0,
     won: false,
     done: false,
+    shelter: true,
     caveEnd: 0,
     tunnels: 0,
     ice: false,
@@ -190,10 +191,29 @@ export function caveOpen(c) {
     gap > 1
   );
 }
-/** @param {ReturnType<typeof newClimb>} c */
-export function dive(c) {
+/** @param {ReturnType<typeof newClimb>} a @param {ReturnType<typeof newClimb>} b */
+export function sameRoute(a, b) {
+  return (
+    !a.shelter ||
+    (underground(a)
+      ? underground(b) && a.caveEnd === b.caveEnd
+      : !underground(b))
+  );
+}
+/** @param {ReturnType<typeof newClimb>} c
+ * @param {ReturnType<typeof newClimb>[]} [racers] */
+export function dive(c, racers = []) {
   if (!caveOpen(c)) return;
   c.caveEnd = c.attacks[c.dragon] + 31;
+  if (c.shelter) {
+    // Diving breaks an ice lock in either direction, including shots
+    // still in the air. Both halves are stored in the shared replay.
+    for (const r of racers) {
+      if (r.flight && r.target === c.dino) r.flight = 0;
+      if (c.flight && c.target === r.dino) r.incoming = 0;
+    }
+    c.incoming = c.flight = c.frozen = 0;
+  }
   c.tunnels++;
   c.duck = 0;
 }
@@ -207,10 +227,17 @@ export function fire(c, rivals) {
     const rank = (/** @type {ReturnType<typeof newClimb>} */ r) =>
       Math.abs(r.distance - c.distance) +
       (r.distance < c.distance ? finish + 1 : 0);
+    // At maximum boost a ball can travel for just under eight metres
+    // of running. Keep the star if either runner could exit mid-flight.
+    const exitMargin = stride * 1.22 * flightTime;
     const victim = rivals
       .filter(
         (r) =>
           r.dino !== c.dino &&
+          sameRoute(c, r) &&
+          (!c.shelter ||
+            !underground(c) ||
+            c.caveEnd - Math.max(c.distance, r.distance) > exitMargin) &&
           !r.done &&
           !r.immune &&
           !r.incoming &&
@@ -221,7 +248,7 @@ export function fire(c, rivals) {
     victim.incoming = flightTime;
     c.target = victim.dino;
   } else {
-    if (c.rival >= finish - 9) return;
+    if (underground(c) || c.rival >= finish - 9) return;
     c.target = 4;
   }
   c.ice = false;
@@ -390,8 +417,8 @@ export function raceReplay() {
   let racers = [];
   /** @type {number[]} */
   let clocks = [];
-  /** @param {import("./climb").Entrant[]} players @param {number} ms @param {number} course */
-  return (players, ms, course) => {
+  /** @param {import("./climb").Entrant[]} players @param {number} ms @param {number} course @param {boolean} [shelter] */
+  return (players, ms, course, shelter = true) => {
     const now = Math.min(ms, timeout);
     const limits = players.map((p) => Math.min(now, p.leftAt ?? Infinity));
     const events = players.flatMap((p, index) =>
@@ -402,13 +429,17 @@ export function raceReplay() {
       ),
     );
     const signature = JSON.stringify([
+      shelter,
       course,
       players.map((p) => [p.dino, p.leftAt]),
       events,
     ]);
     if (key !== signature) {
       key = signature;
-      racers = players.map((p) => newClimb(false, p.dino, course));
+      racers = players.map((p) => ({
+        ...newClimb(false, p.dino, course),
+        shelter,
+      }));
       clocks = players.map(() => 0);
       events.sort(
         (a, b) =>
@@ -418,13 +449,13 @@ export function raceReplay() {
       );
       for (const { at, index, type } of events) {
         for (let i = 0; i < racers.length; i++) {
-          if (i !== index && type !== 2) continue;
+          if (i !== index && type !== 2 && !(shelter && type === 0)) continue;
           const until = Math.min(at, limits[i]);
           advanceClimb(racers[i], (until - clocks[i]) / 1000);
           clocks[i] = until;
         }
         const c = racers[index];
-        if (type === 0) dive(c);
+        if (type === 0) dive(c, racers);
         else if (type === 1) act(c);
         else
           fire(
@@ -443,9 +474,9 @@ export function raceReplay() {
 export const standings = raceReplay();
 
 // Round only the final replay. Tied tenths share a place and its points.
-/** @param {import("./climb").Entrant[]} players @param {number} course */
-export function score(players, course) {
-  const runners = raceReplay()(players, timeout, course);
+/** @param {import("./climb").Entrant[]} players @param {number} course @param {boolean} [shelter] */
+export function score(players, course, shelter = true) {
+  const runners = raceReplay()(players, timeout, course, shelter);
   return runners
     .map((r) => {
       const ticks = Math.round(r.seconds * 10);

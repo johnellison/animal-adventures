@@ -362,6 +362,7 @@ export function ridge(scene: T.Scene) {
   for (let x = 20; x <= finish; x += 20) {
     const top = x === finish;
     for (const side of [-1, 1]) {
+      if (!top && side > 0) continue; // Keep the foreground clear of flags at tunnel openings.
       const y = altitude(x),
         z = bend(x) + 3.35 * side;
       add(
