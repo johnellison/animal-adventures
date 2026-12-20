@@ -279,3 +279,27 @@ test("two cave passages and ice replays agree across lane order and late updates
   expect(replay([p, q], at, 123)).toEqual([shooter, target]);
   expect(replay([p, q], timeout, 123)[0].tunnels).toBe(2);
 });
+
+test("the dragon breathes fire during the duck cue and never inside the cave", async () => {
+  const { Scene } = await import("three");
+  const { dragon } = await import("../src/dragon");
+  const scene = new Scene(),
+    show = dragon(scene);
+  const c = newClimb(false, 3, 2);
+  const flame = scene.getObjectByName("Dragon breath")!;
+  c.distance = c.attacks[0] - 11;
+  show(c, 0, false);
+  expect(flame.visible).toBe(false);
+  c.distance += 5;
+  show(c, 1, true);
+  expect(danger(c)).toBe(true);
+  expect(flame.visible).toBe(true);
+  const position = flame.children[3].position.clone();
+  show(c, 1.5, true);
+  expect(flame.children[3].position.equals(position)).toBe(true);
+  show(c, 1.6, false, true);
+  expect(flame.parent?.visible).toBe(false);
+  c.distance = c.attacks[0] - 1;
+  show(c, 1.7, false);
+  expect(flame.visible).toBe(false);
+});

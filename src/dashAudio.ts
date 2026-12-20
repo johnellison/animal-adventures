@@ -54,7 +54,7 @@ export type Cue =
   | "duck"
   | "star"
   | "gold"
-  | "wing"
+  | "roar"
   | "catch"
   | "save"
   | "bump"
@@ -62,7 +62,57 @@ export type Cue =
   | "cup"
   | "pick";
 
-// Every voice has a short attack and a finite stop, including the airy wing sound.
+// Two rough vocal registers share a pitch contour. A slowly opening throat
+// shapes the growl, and faster turbulent air rides over it as the fire peaks.
+// Render once per context, with a soft onset and a bounded peak.
+const roars = new WeakMap<BaseAudioContext, AudioBuffer>();
+function dragonVoice(ctx: BaseAudioContext) {
+  const cached = roars.get(ctx);
+  if (cached) return cached;
+  const rate = 24000;
+  const buffer = ctx.createBuffer(1, Math.round(rate * 1.32), rate);
+  const data = buffer.getChannelData(0);
+  let phase = 0,
+    rumble = 0,
+    jitter = 0,
+    breath = 0,
+    body = 0,
+    throat = 0,
+    velocity = 0;
+  const tau = Math.PI * 2;
+  for (let i = 0; i < data.length; i++) {
+    const t = i / rate;
+    const open = Math.min(1, t / 0.18) * Math.max(0, 1 - (t - 0.18) / 1.14);
+    const air = Math.random() * 2 - 1;
+    jitter += 0.009 * (air - jitter);
+    const pitch = 51 + 71 * open + 4 * Math.sin(31 * t) + jitter * 119;
+    phase += (tau * pitch) / rate;
+    rumble += (tau * (pitch * 0.493 + 3 * Math.sin(15 * t))) / rate;
+    const growl =
+      Math.sin(phase + 0.7 * Math.sin(rumble)) + 0.68 * Math.sin(rumble);
+    const pulse =
+      0.79 + 0.15 * Math.sin(tau * 27 * t) + 0.06 * Math.sin(tau * 41 * t);
+    const rasp = Math.tanh(3.7 * growl + air * 0.87) * pulse;
+    body += 0.065 * (rasp - body);
+    breath += 0.21 * (air - breath);
+    const f = (tau * (305 + 390 * open)) / rate;
+    velocity += f * (rasp - throat - 0.26 * velocity);
+    throat += f * velocity;
+    const envelope =
+      Math.min(1, t / 0.085) *
+      Math.min(1, (data.length - i - 1) / (rate * 0.51));
+    const value =
+      0.48 * body +
+      0.34 * throat +
+      0.53 * breath * open +
+      0.13 * Math.sin(rumble);
+    data[i] = 0.119 * envelope * Math.tanh(value);
+  }
+  roars.set(ctx, buffer);
+  return buffer;
+}
+
+// All voices have a finite stop.
 export function instruments(ctx: BaseAudioContext, output: GainNode) {
   const wind = ctx.createBuffer(
     1,
@@ -181,10 +231,15 @@ export function instruments(ctx: BaseAudioContext, output: GainNode) {
         bell(t + 0.085, kind === "gold" ? 81 : 78, 0.042, 0.81);
         if (kind === "gold") bell(t + 0.17, 86, 0.028, 1.05);
         break;
-      case "wing":
-        air(t, 0.49, 0.067, 1080, 280);
-        air(t + 0.37, 0.37, 0.046, 850, 230);
+      case "roar": {
+        const roar = ctx.createBufferSource();
+        roar.buffer = dragonVoice(ctx);
+        roar.connect(output);
+        roar.start(t);
+        air(t + 0.08, 0.48, 0.065, 480, 1700);
+        air(t + 0.42, 0.54, 0.074, 1500, 280);
         break;
+      }
       case "catch":
         voice(t, 220, 0.57, 0.055, 0.049, 131);
         break;
@@ -224,7 +279,8 @@ export function dashAudio() {
     next = 0,
     enabled = false;
   let previous: ReturnType<typeof snapshot> | undefined;
-  let lastFinish = false;
+  let lastFinish = false,
+    lastRoar = -1;
   // Retire a whole mix at once. A quick unmute cannot revive a scheduled note.
   function hush() {
     if (bus && ctx) {
@@ -279,7 +335,10 @@ export function dashAudio() {
   }
   function start(c: Climb, resume: boolean) {
     hush();
-    if (!resume) step = 0;
+    if (!resume) {
+      step = 0;
+      lastRoar = -1;
+    }
     previous = snapshot(c);
     lastFinish = false;
   }
@@ -303,8 +362,15 @@ export function dashAudio() {
       if (now.blocked && !before.blocked) cue("bump");
       if (now.star > before.star && now.passed === before.passed + 1)
         cue(c.sweet ? "gold" : "star");
-      if (now.warning && !before.warning && now.attack === before.attack)
-        cue("wing");
+      if (
+        now.warning &&
+        !before.warning &&
+        now.attack === before.attack &&
+        now.attack > lastRoar
+      ) {
+        lastRoar = now.attack;
+        cue("roar");
+      }
       if (now.attack === before.attack + 1) cue(c.caught ? "catch" : "save");
     }
     if (!music) return;
