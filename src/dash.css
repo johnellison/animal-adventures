@@ -998,3 +998,21 @@
     grid-row: 5;
   }
 }
+.dash-chain {
+  padding: 5px 12px;
+  color: #ffdf64;
+  background: var(--glass);
+  border-radius: 24px;
+  font: 600 clamp(14px, 1.3vw, 20px) var(--head);
+  letter-spacing: 0.045em;
+}
+.dash-chain:empty {
+  display: none;
+}
+@media (max-height: 540px) {
+  .dash-chain {
+    position: absolute;
+    left: 3%;
+    bottom: 0;
+  }
+}

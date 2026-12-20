@@ -3,7 +3,14 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { modelUrl } from "./stage";
 import { altitude, bend, ridge, slope } from "./ridge";
 import { dragon } from "./dragon";
-import { airtime, finish, captureTime, jumpHeight, type Climb } from "./climb";
+import {
+  airtime,
+  finish,
+  takeoff,
+  captureTime,
+  jumpHeight,
+  type Climb,
+} from "./climb";
 
 export const racers = [
   { model: "Trex", name: "T. rex", colour: 0x38ad71, accent: 0x9dcc56 },
@@ -107,7 +114,7 @@ async function dinosaur(index: number) {
       ? reduce
         ? 0.35
         : 1.25 * Math.sin((Math.PI * state.caught) / captureTime)
-      : jumpHeight(air);
+      : jumpHeight(air) * (state?.spring ? 1.5 : 1);
     const lift = smooth
       ? T.MathUtils.damp(body.position.y, target, 16, dt)
       : target;
@@ -186,7 +193,9 @@ export function dashScene() {
     new T.MeshBasicMaterial({ color: 0xfffbd8, fog: false }),
   );
   scene.add(sun);
-  const steps = [250, 245.9, 254.1].map((x, i) => {
+  const stageX = finish + 10;
+  const places = [stageX, stageX - 4.1, stageX + 4.1];
+  const steps = places.map((x, i) => {
     const h = i === 0 ? 0.89 : 0.39;
     const step = new T.Group();
     const cap = new T.Mesh(
@@ -234,7 +243,7 @@ export function dashScene() {
       z = bend(x);
     const groupRace = !!competitors && !intro;
     const ceremony = !!podium && mode === "end";
-    dress(theme, ceremony ? 250 : x, time, reduce);
+    dress(theme, ceremony ? stageX : x, time, reduce);
     sun.material.color.setHex(theme === 2 ? 0xe2f7ff : 0xfffbd8);
     for (const d of lineup.values()) {
       d.base.scale.setScalar(groupRace && !ceremony ? 0.81 : 1);
@@ -304,7 +313,7 @@ export function dashScene() {
         step.position.y = altitude(step.position.x) + height / 2;
         const actor = lineup.get(id)!;
         actor.base.visible = true;
-        const spot = [250, 245.9, 254.1][i];
+        const spot = places[i];
         actor.update(spot, 0, 0, 0, dt);
         actor.base.rotation.y = i === 2 ? -1.9 : -0.62;
         actor.base.position.y += height + (0.055 * height) / h;
@@ -314,20 +323,29 @@ export function dashScene() {
       }
     }
     fly(c, time, reduce, ceremony);
-    for (const [i, { star, pile, marker, launch }] of hurdles.entries()) {
+    for (const [
+      i,
+      { star, pile, marker, launch, objects },
+    ] of hurdles.entries()) {
       const at = c.logs[i];
       marker.visible = !ceremony && at - x > -16 && at - x < 38;
       if (!marker.visible) continue;
-      if (marker.position.x !== at) {
+      const kind = c.kinds[i];
+      if (marker.position.x !== at || marker.name !== kind) {
+        marker.name = kind;
+        const stripe = at - takeoff(kind);
+        for (const item of objects) item.object.visible = item.kind === kind;
+        star.position.y = kind === "spring" ? 3.85 : 2.87;
         marker.position.set(at, altitude(at), bend(at));
         launch.position.set(
-          -5.4,
-          altitude(at - 5.4) - altitude(at) + 0.075,
-          bend(at - 5.4) - bend(at) + 1.88,
+          stripe - at,
+          altitude(stripe) - altitude(at) + 0.075,
+          bend(stripe) - bend(at) + 1.88,
         );
-        launch.rotation.z = slope(at - 5.4);
+        launch.rotation.z = slope(stripe);
       }
-      for (let h = 0; h < pile.length; h++) pile[h].visible = h < c.stacks[i];
+      for (let h = 0; h < pile.length; h++)
+        pile[h].visible = kind === "log" && h < c.stacks[i];
       star.visible = i >= c.passed;
       star.rotation.y = -0.48 + (reduce ? 0 : Math.sin(time * 2.4) * 0.55);
       star.rotation.z = reduce ? 0 : Math.sin(time * 2.6) * 0.08;
@@ -338,11 +356,11 @@ export function dashScene() {
       1,
       (intro ? 0.96 : groupRace ? 1.13 : 1.24) / aspect,
     );
-    const distance = (groupRace ? 12.75 : 7.8 + 3.65 * u) * widthScale;
+    const distance = (groupRace ? 12.75 : 7.8 + 4.45 * u) * widthScale;
     (scene.fog as T.FogExp2).density = Math.min(0.017, 0.19 / distance);
     const offset = portrait ? 0 : -1.55;
     const aim = offset + ((groupRace ? 3.05 : 2.65) - offset) * u;
-    const rise = 0.96 + 0.94 * u;
+    const rise = 0.96 + 1.18 * u;
     const angle = groupRace ? -0.37 : reduce ? -0.43 : 0.36 - 0.89 * u;
     const y = ground + rise;
     camera.position.set(
@@ -358,8 +376,8 @@ export function dashScene() {
     if (ceremony) {
       const wide = aspect > 1.19 && renderer.domElement.clientWidth >= 950;
       const dz = Math.max(12.5, (wide ? 32 : 16.8) / aspect);
-      const focus = wide ? 256.6 : 250;
-      const high = altitude(250) + 1 - (wide ? 0 : dz * 0.225);
+      const focus = wide ? stageX + 6.6 : stageX;
+      const high = altitude(stageX) + 1 - (wide ? 0 : dz * 0.225);
       camera.position.set(focus, high + dz * 0.12, dz);
       camera.lookAt(focus, high, 0);
     }

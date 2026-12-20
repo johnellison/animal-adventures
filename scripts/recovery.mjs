@@ -172,12 +172,14 @@ try {
   await tap(host, "return");
   await btn(host, "jump").waitFor();
   await host.keyboard.press("Space");
-  await host.waitForFunction(
-    () => parseInt(document.querySelector(".height")?.textContent) > 9,
-  );
+  // Passing the first obstacle awards the first star, regardless of course length.
+  await host
+    .locator(".star-score b")
+    .filter({ hasText: /^1\/23$/ })
+    .waitFor();
   phase = "no false offline victory";
   offline = host;
-  await other.locator(".dash-result").waitFor({ timeout: 66000 });
+  await other.locator(".dash-result").waitFor({ timeout: 114000 });
   assert.equal(await host.locator(".dash-result").count(), 0);
   await text(other, "Time’s up");
   await tap(other, "host");

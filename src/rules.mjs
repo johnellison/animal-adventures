@@ -1,48 +1,105 @@
 // @ts-check
 // Distances along the ridge are measured in metres.
-export const finish = 240;
-export const stationCount = 12;
+export const finish = 440;
+export const stationCount = 23;
 export const stride = 6;
 export const airtime = 1.38;
 /** @param {number} t */
 export const jumpHeight = (t) => Math.max(0, 8.4 * t * (1 - t));
+// Taller rocks need a later takeoff. Spring caps reward an earlier launch.
+/** @param {string} kind */
+export const takeoff = (kind) =>
+  kind === "spring"
+    ? 6.2
+    : kind === "rail"
+      ? 5.85
+      : kind === "crystal" || kind === "rock"
+        ? 4.65
+        : 5.4;
 export const captureTime = 1.05;
-export const timeout = 58000;
+export const timeout = 105000;
 
-// One gentle first jump, then a reproducible mix of heights and open stars.
-// Each attack sits in a wide gap between obstacles.
+// Keep each rhythm section intact. Shuffle the other obstacles separately
+// from their spacing so all racers see the same shapes, heights and cues.
 /** @param {number} course */
 export function trail(course) {
-  const stacks = [1, 2, 0, 3, 1, 4, 2, 0, 3, 2, 4, 1];
   let seed = course + 1;
   /** @param {number} n */
   const pick = (n) => {
     seed = (seed * 16807) % 2147483647;
     return seed % n;
   };
-  for (let i = stacks.length - 1; i > 1; i--) {
-    const j = 1 + pick(i);
-    [stacks[i], stacks[j]] = [stacks[j], stacks[i]];
+  const kinds = [
+    "log",
+    "rock",
+    "spring",
+    "crystal",
+    "star",
+    "log",
+    "rock",
+    "rail",
+    "rail",
+    "rail",
+    "spring",
+    "log",
+    "crystal",
+    "rock",
+    "star",
+    "spring",
+    "crystal",
+    "log",
+    "rock",
+    "spring",
+    "rail",
+    "rail",
+    "rail",
+  ];
+  const rhythms = [7, 20];
+  for (const [from, end] of [
+    [1, 4],
+    [4, 7],
+    [10, 15],
+    [15, 20],
+  ]) {
+    for (let i = end - 1; i > from; i--) {
+      const j = from + pick(i - from + 1);
+      [kinds[i], kinds[j]] = [kinds[j], kinds[i]];
+    }
   }
-  const first = [0, 1, 3, 4][course % 4];
-  const second = [7, 8, 9][Math.floor(course / 4) % 3];
-  // Reserve landing space and longer gaps around both dragon dives.
-  // Distribute the remaining metres without moving the summit.
-  /** @type {number[]} */
+  // Each slot has a collision height in log units. Rocks and spires are
+  // higher than the low hurdles. A missed jump can always be retried.
+  let logsSeen = 0;
+  const stacks = kinds.map((kind) =>
+    kind === "star"
+      ? 0
+      : kind === "rail"
+        ? 2
+        : kind === "rock"
+          ? 3
+          : kind === "crystal"
+            ? 4
+            : kind === "spring"
+              ? 2
+              : ++logsSeen,
+  );
+  const dives = [2 + pick(4), 10 + pick(3), 16 + pick(3)];
+  const fast = rhythms.flatMap((i) => [i, i + 1]);
   const gaps = Array.from({ length: stationCount - 1 }, (_, i) =>
-    i === first || i === second ? 22 : 13,
+    dives.includes(i) ? 25 : fast.includes(i) ? 13 : 16,
   );
   const logs = [14 + pick(5)];
-  let spare = finish - 11 - logs[0] - gaps.reduce((a, b) => a + b, 0);
+  let spare = finish - 12 - logs[0] - gaps.reduce((a, b) => a + b, 0);
   while (spare > 0) {
-    const open = gaps.flatMap((length, i) => (length < 28 ? [i] : []));
+    const open = gaps.flatMap((length, i) =>
+      length < 27 && !fast.includes(i) ? [i] : [],
+    );
     const i = open[pick(open.length)];
-    const add = Math.min(spare, 28 - gaps[i], 1 + pick(6));
+    const add = Math.min(spare, 27 - gaps[i], 1 + pick(5));
     gaps[i] += add;
     spare -= add;
   }
   for (const gap of gaps) logs.push(logs[logs.length - 1] + gap);
-  return { stacks, logs, attacks: [logs[first] + 12, logs[second] + 12] };
+  return { stacks, kinds, logs, attacks: dives.map((i) => logs[i] + 12) };
 }
 export function newClimb(
   expert = false,
@@ -59,6 +116,10 @@ export function newClimb(
     seconds: 0,
     stars: 0,
     clean: 0,
+    streak: 0,
+    bestStreak: 0,
+    spring: false,
+    rush: 0,
     saves: 0,
     precise: 0,
     stumbled: false,
@@ -84,6 +145,8 @@ export function newClimb(
 export function leap(c) {
   if (c.done || c.jump || c.caught || c.duck) return;
   c.blocked = false;
+  c.spring =
+    c.kinds[c.passed] === "spring" && c.logs[c.passed] - c.distance < 7;
   c.jump = airtime;
 }
 /** @param {ReturnType<typeof newClimb>} c */
@@ -109,20 +172,22 @@ export function act(c) {
   if (danger(c)) c.duck = 3;
   else {
     const gap = c.logs[c.passed] - c.distance;
-    c.sweet = gap >= 4.9 && gap <= 5.9 && !c.blocked;
-    if (gap > 5.9 && gap < 10.5 && !c.blocked) c.queued = true;
+    const mark = takeoff(c.kinds[c.passed]);
+    c.sweet = Math.abs(gap - mark) <= 0.5 && !c.blocked;
+    if (gap > mark + 0.5 && gap < 10.5 && !c.blocked) c.queued = true;
     else leap(c);
   }
 }
 /** @param {ReturnType<typeof newClimb>} c @param {number} duration */
 export function advanceClimb(c, duration) {
-  const rivalTime = c.expert ? 40.5 : 44.4;
+  const rivalTime = c.expert ? 68.8 : 80;
   while (duration > 0 && !c.done) {
     const dt = c.blocked ? duration : Math.min(duration, 1 / 100);
     duration -= dt;
     c.seconds += dt;
     c.rival = Math.min(finish, (finish * c.seconds) / rivalTime);
     c.duck = Math.max(0, c.duck - dt);
+    c.rush = Math.max(0, c.rush - dt);
     c.powerTime = Math.max(0, c.powerTime - dt);
     c.dodged = Math.max(0, c.dodged - dt);
     if (c.caught > 0) {
@@ -132,7 +197,10 @@ export function advanceClimb(c, duration) {
     c.jump = Math.max(0, c.jump - dt);
     c.boost = Math.max(0, c.boost - dt);
     if (c.blocked) continue;
-    if (c.queued && c.logs[c.passed] - c.distance <= 5.35) {
+    if (
+      c.queued &&
+      c.logs[c.passed] - c.distance <= takeoff(c.kinds[c.passed])
+    ) {
       c.queued = false;
       leap(c);
     }
@@ -145,6 +213,7 @@ export function advanceClimb(c, duration) {
         c.duck = 0.1;
         c.dodged = 0.56;
       } else {
+        c.streak = 0;
         c.caught = captureTime;
         c.jump = 0;
       }
@@ -157,11 +226,16 @@ export function advanceClimb(c, duration) {
       if (!c.jump && c.powers && c.dino === 2 && !c.shieldUsed) {
         c.shieldUsed = true;
         c.powerTime = 1.2;
+        c.streak = 0;
         c.stumbled = true;
         leap(c);
       }
       const atLog = c.jump - (at - c.distance) / stride;
-      if (jumpHeight(atLog / airtime) < 0.42 + (count - 1) * 0.33) {
+      if (
+        jumpHeight(atLog / airtime) * (c.spring ? 1.5 : 1) <
+        0.42 + (count - 1) * 0.33
+      ) {
+        c.streak = 0;
         c.stumbled = true;
         c.blocked = true;
         c.distance = at - 2.2;
@@ -170,13 +244,23 @@ export function advanceClimb(c, duration) {
       }
     }
     if (c.distance >= at) {
-      if (count && !c.stumbled) c.clean++;
+      const clear = count > 0 && !c.stumbled;
+      if (clear) {
+        c.clean++;
+        c.streak++;
+        c.bestStreak = Math.max(c.bestStreak, c.streak);
+      }
       c.stumbled = false;
       c.passed++;
       if (jumpHeight(c.jump / airtime) > 0.4) {
         c.stars++;
         if (c.sweet) c.precise++;
         c.boost = c.sweet ? 1.22 : 0.85;
+        if (c.spring) c.boost += 0.4;
+        if (clear && c.streak % 3 === 0) {
+          c.boost += 0.66;
+          c.rush = 1.2;
+        }
         if (
           c.powers &&
           ((c.dino === 0 && count >= 3) || (c.dino === 1 && c.sweet))
@@ -241,6 +325,7 @@ export function score(players, course) {
         place,
         ticks,
         stars: r.stars,
+        bestStreak: r.bestStreak,
         clean: r.clean,
         saves: r.saves,
         precise: r.precise,

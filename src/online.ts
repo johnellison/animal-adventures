@@ -14,7 +14,7 @@ export type Room = {
   history: Score[][];
   previous?: Score[][];
 };
-const keyName = "dash-seat-v4";
+const keyName = "dash-seat-v5";
 let memory = "";
 let leaving: Promise<void> | undefined;
 // Keep a pending seat even if another invite was previously active.
@@ -94,7 +94,7 @@ export function connectRoom(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          rules: 4,
+          rules: 5,
           cup,
           op,
           code,

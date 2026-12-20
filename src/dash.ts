@@ -24,6 +24,7 @@ import {
   act,
   danger,
   prompt,
+  takeoff,
   cupTable,
   type Score,
   timeout,
@@ -99,7 +100,7 @@ export function openDash(
     tricks = false;
   let relay: { course: number; results: Climb[] } | undefined;
   const skills = [
-    "Big stacks give a longer boost.",
+    "Tall obstacles give a longer boost.",
     "Flip on gold for a longer boost.",
     "A shield saves one missed jump.",
   ];
@@ -133,7 +134,7 @@ export function openDash(
     closed = false;
   let best = 0;
   try {
-    best = Number(localStorage.getItem("wild-atlas-dash")) || 0;
+    best = Number(localStorage.getItem("wild-atlas-dash-440")) || 0;
   } catch {}
   const events = new AbortController();
   const options = { signal: events.signal };
@@ -207,14 +208,14 @@ export function openDash(
         ? `<div class="dash-top">${level}${controls()}</div>`
         : top(party)) +
       `<div class="dash-title"><h2>Dino <em>Dash</em></h2>
-      <p>${standalone ? "Race to the summit!" : "Beat Pip to the summit!"}</p></div>
+      <p>${standalone ? "440 m · 23 stars" : "Beat Pip to the summit!"}</p></div>
       <div class="dash-picker glass">
         <button data-dash="prev" aria-label="Previous dinosaur">${icon(ChevronLeft)}</button>
         <strong aria-live="polite">${racers[selected].name}</strong>
         <button data-dash="next" aria-label="Next dinosaur">${icon(ChevronRight)}</button>
       </div>
       <div class="dash-launch">
-        <p>${tricks ? skills[selected] : "Jump the logs. Duck the dragon!"}<br/>Tap or press Space for both.</p>
+        <p>${tricks ? skills[selected] : "Jump, bounce and duck the dragon!"}<br/>Tap or press Space for both.</p>
         <div><button class="gold" data-dash="start" disabled>${icon(Play)} Loading…</button>
         ${standalone ? party : level}</div>
       </div>`;
@@ -269,7 +270,7 @@ export function openDash(
           (network ? '<span class="live-label">Live</span>' : pause),
       ) +
       '<div class="race-scores"></div><div class="arrival"></div><div class="recovery" role="status"></div>' +
-      `<div class="dash-bottom"><span class="dash-tip"></span><button data-dash="jump" class="gold">${icon(ArrowUp)} Jump</button></div>`;
+      `<div class="dash-bottom"><span class="dash-chain"></span><span class="dash-tip"></span><button data-dash="jump" class="gold">${icon(ArrowUp)} Jump</button></div>`;
     stats();
   }
   const name = (id: number) => racers[id].name;
@@ -341,6 +342,21 @@ export function openDash(
     if (scores.textContent !== summary) scores.textContent = summary;
     const dist = c.logs[c.passed] - c.distance;
     const count = c.stacks[c.passed];
+    const kind = c.kinds[c.passed];
+    const jumpCue =
+      kind === "rock"
+        ? "Boulders · Jump!"
+        : kind === "spring"
+          ? "Mushrooms · Bounce!"
+          : kind === "crystal"
+            ? "Crystals · Jump!"
+            : kind === "rail"
+              ? "Hurdle · Jump!"
+              : count === 0
+                ? "Jump for a star!"
+                : count === 1
+                  ? "Jump now!"
+                  : count + " logs · Jump!";
     const warning = danger(c);
     const jump = prompt(c);
     const tip = find(".dash-tip");
@@ -350,7 +366,7 @@ export function openDash(
         : "Checking times…"
       : c.queued
         ? "Jump ready ✓"
-        : c.sweet && c.jump
+        : c.sweet && c.jump && !c.rush && !c.spring
           ? "Golden jump!"
           : c.caught
             ? "Caught! Hang on…"
@@ -363,21 +379,25 @@ export function openDash(
                   : c.blocked
                     ? "Jump to get over!"
                     : jump
-                      ? count === 0
-                        ? "Jump for a star!"
-                        : count === 1
-                          ? "Jump now!"
-                          : count + " logs · Jump!"
-                      : c.boost
-                        ? c.sweet
-                          ? "Golden boost!"
-                          : "Star boost!"
-                        : c.passed === 0
-                          ? "Tap anywhere to jump"
-                          : c.passed === c.logs.length
-                            ? "Summit ahead!"
-                            : "";
-    tip.classList.toggle("perfect", jump && dist >= 4.9 && dist <= 5.9);
+                      ? jumpCue
+                      : c.rush
+                        ? c.streak + " in a row · Turbo!"
+                        : c.spring && c.jump
+                          ? "Super bounce!"
+                          : c.boost
+                            ? c.sweet
+                              ? "Golden boost!"
+                              : "Star boost!"
+                            : c.passed === 0
+                              ? "Tap anywhere to jump"
+                              : c.passed === c.logs.length
+                                ? "Summit ahead!"
+                                : "";
+    tip.classList.toggle(
+      "perfect",
+      (jump && Math.abs(dist - takeoff(kind)) <= 0.5) ||
+        (!!c.rush && !jump && !warning),
+    );
     const feedback =
       c.powerTime && !jump && !warning && !c.caught
         ? ["Rex rush!", "Flip boost!", "Shield save!"][c.dino]
@@ -410,6 +430,17 @@ export function openDash(
                   : "run";
     if (btn.dataset.action !== action) btn.dataset.action = action;
     btn.hidden = c.done;
+    const badge = find(".dash-chain");
+    const chain = c.done
+      ? ""
+      : c.streak > 0
+        ? "⚡ " +
+          c.streak +
+          " " +
+          "●".repeat(((c.streak - 1) % 3) + 1) +
+          "○".repeat(2 - ((c.streak - 1) % 3))
+        : "";
+    if (badge.textContent !== chain) badge.textContent = chain;
     const waiting = find(".arrival");
     if (network) {
       const live = find(".live-label");
@@ -458,7 +489,7 @@ export function openDash(
     mode = "paused";
     panel.innerHTML =
       top() +
-      `<div class="dash-sheet"><h2>Race paused</h2><p>Jump the logs. Tap Duck when the dragon swoops!</p>
+      `<div class="dash-sheet"><h2>Race paused</h2><p>Jump over obstacles. Duck the dragon!</p>
      <button class="gold" data-dash="resume">${icon(Play)} Resume race</button>
      <button class="link" data-dash="reset">Choose a dinosaur</button></div>`;
   }
@@ -466,7 +497,7 @@ export function openDash(
     panel.innerHTML =
       top() +
       `<div class="dash-sheet lobby"><h2>Solo race</h2>
-    <p>Tap early to get ready. Tap on gold for a longer boost!</p>
+    <p>Jump on gold for a longer boost. Clear three in a row for turbo!</p>
     <div class="dino-options">${["Family", "Expert"].map((text, i) => `<button aria-pressed="${!!i === soloExpert}" data-dash="difficulty" data-index="${i}">${text}</button>`).join("")}</div>
     <p>${soloExpert ? "Later cues and a faster Pip" : "Earlier cues and a slower Pip"}</p>
     <button class="glass" data-dash="tricks" aria-pressed="${tricks}">Dino powers · ${tricks ? "On" : "Off"}</button>
@@ -523,7 +554,7 @@ export function openDash(
     if (record) {
       best = c.seconds;
       try {
-        localStorage.setItem("wild-atlas-dash", String(best));
+        localStorage.setItem("wild-atlas-dash-440", String(best));
       } catch {}
     }
     if (!standalone && c.won) audio.success();
@@ -532,7 +563,7 @@ export function openDash(
       confetti +
       `<div class="dash-sheet dash-result">${icon(c.won ? Trophy : MountainSnow)}
       <h2>${c.won ? "You win!" : "Pip wins!"}</h2>
-      <p>You reached the summit in ${c.seconds.toFixed(1)}s.<br/>${c.stars} of ${c.logs.length} stars · ${tricks ? award(c) : record ? "New best time!" : "Best " + best.toFixed(1) + "s"}</p>
+      <p>You reached the summit in ${c.seconds.toFixed(1)}s.<br/>${c.stars} of ${c.logs.length} stars · ${c.bestStreak} in a row<br/> ${tricks ? award(c) : record ? "New best time!" : "Best " + best.toFixed(1) + "s"}</p>
       <button class="gold" data-dash="again">${icon(Flag)} Race again</button>
       <button class="link" data-dash="reset">Choose a dinosaur</button></div>`;
   }
@@ -726,7 +757,7 @@ export function openDash(
       if (!view.startsWith("count")) track?.hush();
       if (view === "count" + seconds) return;
       view = "count" + seconds;
-      panel.innerHTML = `<div class="dash-sheet countdown">${r.cup ? `<p>Climb ${leg + 1} of 3</p><h2>${climbs[leg]}</h2>` : ""}<strong>${seconds}</strong><p>You’re ${tag(r.me)}. Race in the front lane!<br/>Jump the logs. Duck the dragon!<br/>Tap or press Space for both.</p></div>`;
+      panel.innerHTML = `<div class="dash-sheet countdown">${r.cup ? `<p>Climb ${leg + 1} of 3</p><h2>${climbs[leg]}</h2>` : ""}<strong>${seconds}</strong><p>You’re ${tag(r.me)}. Race in the front lane!<br/>Jump, bounce and duck the dragon!<br/>Tap or press Space for both.</p></div>`;
       return;
     }
     const results = standings(r.players, r.ms, r.course).filter(
@@ -929,7 +960,7 @@ export function openDash(
           message(
             practiceDuck
               ? "Dragon dodged! Try a jump."
-              : "Over the logs! Now duck.",
+              : "Nice jump! Now duck.",
           );
           practiceDuck = !practiceDuck;
           target.lastChild?.remove();

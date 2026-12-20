@@ -93,15 +93,18 @@ test("private seats survive absence, host succession, late writes and mixed vers
   const now = Date.now();
   const { code } = await update(
     store,
-    { rules: 4, op: "create", key: keys[0] },
+    { rules: 5, op: "create", key: keys[0] },
     now,
   );
   const send = (op: string, i: number, time = now, fields = {}) =>
     update(
       store,
-      { rules: 4, key: keys[i], code, op, round: 1, ...fields },
+      { rules: 5, key: keys[i], code, op, round: 1, ...fields },
       time,
     );
+  await expect(send("join", 1, now, { rules: 4 })).rejects.toThrow(
+    /Refresh|version/,
+  );
   await send("join", 1);
   await send("join", 2);
   await expect(send("join", 3)).rejects.toThrow(/full/);
@@ -123,19 +126,23 @@ test("private seats survive absence, host succession, late writes and mixed vers
   await expect(send("again", 1, start + 37500)).rejects.toThrow(/Wait/);
   await send("leave", 1, start + 39500);
   expect((await send("sync", 0, start + 40500)).host).toBe(true);
-  const result = await send("sync", 0, start + 60400);
+  expect((await send("sync", 0, start + 61000)).final).toBeUndefined();
+  const result = await send("sync", 0, start + timeout + 2400);
   expect(result.final).toHaveLength(3);
   expect(result.final.every((row: { place: number }) => !row.place)).toBe(true);
   expect((await send("jump", 3, start + 57500, { at: 57000 })).final).toEqual(
     result.final,
   );
-  await send("leave", 3, start + 61000);
-  expect((await send("sync", 0, start + 62000)).final).toEqual(result.final);
-  const reset = await send("again", 0, start + 63000);
+  await send("leave", 3, start + timeout + 3000);
+  expect((await send("sync", 0, start + timeout + 4000)).final).toEqual(
+    result.final,
+  );
+  const reset = await send("again", 0, start + timeout + 5000);
   expect(reset.players).toHaveLength(1);
   expect(reset.previous).toEqual([result.final]);
   expect(
-    (await send("jump", 0, start + 64000, { at: 1234 })).players[0].jumps,
+    (await send("jump", 0, start + timeout + 6000, { at: 1234 })).players[0]
+      .jumps,
   ).toEqual([]);
 });
 
@@ -143,14 +150,14 @@ test("a cup commits each leg once, keeps finishers and returns to fresh picks", 
   const store = storage();
   const keys = ["4", "5", "6"].map((c) => c.repeat(32));
   const { code } = await update(store, {
-    rules: 4,
+    rules: 5,
     op: "create",
     key: keys[0],
     cup: true,
   });
   let round = 1;
   const send = (i: number, op: string, now = Date.now(), fields = {}) =>
-    update(store, { rules: 4, op, key: keys[i], round, code, ...fields }, now);
+    update(store, { rules: 5, op, key: keys[i], round, code, ...fields }, now);
   await send(1, "join");
   await send(2, "join");
   await send(1, "choose", Date.now(), { dino: 0, current: 1 });
@@ -181,25 +188,27 @@ test("a cup commits each leg once, keeps finishers and returns to fresh picks", 
   let { start } = await send(0, "start");
   for (; round <= 3; round++) {
     const active = round === 1 ? [0, 1, 2] : [0, 1];
-    // Identical periodic taps include standing jumps and both captures.
-    for (let at = 1000; at < 49000; at += 1500) {
+    // Identical periodic taps include standing jumps and all captures.
+    for (let at = 1000; at < 91000; at += 1500) {
       for (const i of active) await send(i, "jump", start + at, { at });
     }
-    const rows = (await send(0, "sync", start + 61000)).final;
+    const rows = (await send(0, "sync", start + timeout + 3000)).final;
     expect(rows).toHaveLength(active.length);
     expect(rows.every((p: { place: number }) => p.place === 1)).toBe(true);
-    if (round === 1) await send(2, "leave", start + 61200);
-    const remote = await send(1, "sync", start + 61400);
+    if (round === 1) await send(2, "leave", start + timeout + 3200);
+    const remote = await send(1, "sync", start + timeout + 3400);
     expect(remote.final).toEqual(rows);
     expect(remote.history).toHaveLength(round);
-    const next = await send(0, "again", start + 62000);
+    const next = await send(0, "again", start + timeout + 4000);
     expect(next.history).toHaveLength(round === 3 ? 0 : round);
     if (round === 3) {
-      const late = await send(1, "sync", start + 62050);
+      const late = await send(1, "sync", start + timeout + 4050);
       expect(late.previous).toEqual(remote.history);
     }
     expect(!!next.start).toBe(round !== 3);
-    await expect(send(1, "leave", start + 62100)).rejects.toThrow(/changed/);
+    await expect(send(1, "leave", start + timeout + 4100)).rejects.toThrow(
+      /changed/,
+    );
     start = next.start;
   }
 });

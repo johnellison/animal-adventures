@@ -224,7 +224,7 @@ try {
         await p
           .locator(".dash-tip.now,.dash-result")
           .first()
-          .waitFor({ timeout: 72000 });
+          .waitFor({ timeout: 117000 });
         if (await p.locator(".dash-result").count()) return Date.now();
         const tip = await p.locator(".dash-tip").textContent();
         if (
@@ -295,13 +295,13 @@ try {
     await host.waitForFunction(
       () => parseInt(document.querySelector(".height")?.textContent) > 45,
       undefined,
-      { timeout: 36000 },
+      { timeout: 54000 },
     );
     await shot("hill" + round);
     await host
       .locator(".summit-badge,.dash-result")
       .first()
-      .waitFor({ timeout: 50000 });
+      .waitFor({ timeout: 81000 });
     await shot("summit" + round);
     const ends = await driveAll;
     phase = "compare";

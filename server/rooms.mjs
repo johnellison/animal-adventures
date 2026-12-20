@@ -27,8 +27,8 @@ export async function update(store, request, now = Date.now()) {
   );
   if (op === "create" || op === "join")
     requireValue(
-      request.rules === 2 || request.rules === 4,
-      "Refresh Wild Atlas for the dragon race.",
+      request.rules === 2 || request.rules === 5,
+      "Refresh the game for the new trail.",
     );
   const id = createHash("sha256").update(key).digest("hex");
   const code = op === "create" ? newCode() : request.code;
@@ -36,7 +36,7 @@ export async function update(store, request, now = Date.now()) {
     typeof code === "string" && /^[A-HJ-NP-Z2-9]{8}$/.test(code),
     unavailable,
   );
-  const path = (request.rules === 4 ? "races/v4/" : "races/") + code + ".json";
+  const path = (request.rules === 5 ? "races/v5/" : "races/") + code + ".json";
   for (let attempt = 0; attempt < 6; attempt++) {
     const saved = op === "create" ? null : await store.read(path);
     const room =
@@ -44,7 +44,7 @@ export async function update(store, request, now = Date.now()) {
         ? {
             created: now,
             rules: request.rules,
-            cup: request.rules === 4 && request.cup === true,
+            cup: request.rules === 5 && request.cup === true,
             history: [],
             course: randomInt(1000000),
             version: 0,
@@ -60,10 +60,10 @@ export async function update(store, request, now = Date.now()) {
         room.course !== undefined,
         "Ask the host to refresh and create a new room.",
       );
-    const modern = room.rules === 4;
+    const modern = room.rules === 5;
     requireValue(
       modern
-        ? request.rules === 4
+        ? request.rules === 5
         : (room.rules ?? 2) === 2 && (request.rules ?? 2) === 2,
       "Different race version. Refresh and make a new room.",
     );
@@ -123,7 +123,7 @@ export async function update(store, request, now = Date.now()) {
     const elapsed = now - room.start;
     // Commit the entire scorecard in one conditional write. Once committed,
     // no late move, stale poll or departure can change anyone's result.
-    if (modern && room.start && !room.final && elapsed >= 32000) {
+    if (modern && room.start && !room.final && elapsed >= 58000) {
       const rows = score(players, room.course);
       if (
         elapsed >= timeout + 2000 ||
@@ -211,7 +211,8 @@ export async function update(store, request, now = Date.now()) {
         "Wait until everyone is ready.",
       );
       requireValue(
-        now - room.created < lifetime - (room.cup ? 250000 : 70000),
+        now - room.created <
+          lifetime - (room.cup ? 3 * (timeout + 15000) : timeout + 12000),
         "Room expiring. Create a new race.",
       );
       room.start = Math.max(now, Date.now()) + 5500;
@@ -258,7 +259,7 @@ export async function update(store, request, now = Date.now()) {
         );
       if (nextLeg)
         requireValue(
-          now - room.created < lifetime - 70000,
+          now - room.created < lifetime - timeout - 12000,
           "Room expiring. Create a new race.",
         );
       // A host can reset faster than the next poll reaches every screen.

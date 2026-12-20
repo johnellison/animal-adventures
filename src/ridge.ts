@@ -166,8 +166,8 @@ export function ridge(scene: T.Scene) {
       for (let j = 1; j < cuts.length; j++) {
         const edge = j === 5 || j === 9,
           dirt = j >= 6 && j <= 8;
-        const green = mix(0x85ac44, 0x887565, (x - 65) / 69);
-        const snow = T.MathUtils.clamp((x - 143 + rand() * 19) / 53, 0, 1);
+        const green = mix(0x85ac44, 0x887565, (x - 155) / 106);
+        const snow = T.MathUtils.clamp((x - 286 + rand() * 22) / 78, 0, 1);
         const col = dirt
           ? mix(j === 7 ? 0xd19954 : 0xc9874c, 0xb2b6bd, snow)
           : edge
@@ -244,13 +244,13 @@ export function ridge(scene: T.Scene) {
       .get(key)!
       .items.push({ matrix: helper.matrix.clone(), color: new T.Color(color) });
   }
-  for (let i = 0; i < 600; i++) {
-    const x = rand() * 286 - 18,
+  for (let i = 0; i < 980; i++) {
+    const x = rand() * (finish + 46) - 18,
       side = rand() < 0.66 ? -1 : 1;
     const dz = side < 0 ? 4.3 + rand() * 12 : 3.7 + rand() * 2.3;
     const z = bend(x) + side * dz,
       y = altitude(x) - (dz - 3.4) * (side < 0 ? 0.55 : 0.98);
-    const snow = T.MathUtils.clamp((x - 142 + rand() * 16) / 49, 0, 1);
+    const snow = T.MathUtils.clamp((x - 285 + rand() * 18) / 70, 0, 1);
     const size = 0.25 + rand() * 0.96;
     add(
       stone,
@@ -264,7 +264,7 @@ export function ridge(scene: T.Scene) {
       rand(),
       rand() * 6,
     );
-    if (side < 0 && rand() > 0.28 && x < 210) {
+    if (side < 0 && rand() > 0.28 && x < finish - 36) {
       const h = 1.7 + rand() * 5.6;
       add(trunk, x, y + 0.05, z, 0.14, h * 0.7, 0.14, 0x56372c);
       for (let j = 0; j < 3; j++) {
@@ -298,8 +298,8 @@ export function ridge(scene: T.Scene) {
       }
     }
   }
-  for (let i = 0; i < 1150; i++) {
-    const x = rand() * 260 - 10;
+  for (let i = 0; i < 1920; i++) {
+    const x = rand() * (finish + 20) - 10;
     const z = (rand() < 0.5 ? -1 : 1) * (2.72 + rand() * 1.02);
     const s = 0.04 + rand() * 0.15;
     add(
@@ -310,11 +310,11 @@ export function ridge(scene: T.Scene) {
       s,
       0.55 * s,
       s,
-      x > 161 ? 0xf4f7ee : rand() < 0.5 ? 0xc69554 : 0x91724b,
+      x > 320 ? 0xf4f7ee : rand() < 0.5 ? 0xc69554 : 0x91724b,
       0,
       x,
     );
-    if (x < 135 && Math.abs(z) > 3.2) {
+    if (x < 262 && Math.abs(z) > 3.2) {
       add(
         pine,
         x,
@@ -444,6 +444,97 @@ export function ridge(scene: T.Scene) {
   });
   const stripe = new T.BoxGeometry(1, 0.045, 1.65);
   const stripeMaterial = new T.MeshBasicMaterial({ color: 0xffdf53 });
+  // Share prototype geometry and materials. Only make one visible prop
+  // per station, with the same silhouette across the full width of the trail.
+  const props = {
+    rock: new T.Group(),
+    crystal: new T.Group(),
+    spring: new T.Group(),
+    rail: new T.Group(),
+  };
+  const colors = new Map<number, T.MeshLambertMaterial>();
+  function part(
+    parent: T.Group,
+    geom: T.BufferGeometry,
+    color: number,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+  ) {
+    if (!colors.has(color))
+      colors.set(
+        color,
+        new T.MeshLambertMaterial({ color, flatShading: true }),
+      );
+    const mesh = new T.Mesh(geom, colors.get(color)!);
+    mesh.position.set(x, y, z);
+    mesh.scale.set(w, h, d);
+    parent.add(mesh);
+    return mesh;
+  }
+  const cap = new T.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+  const shard = new T.CylinderGeometry(0.8, 1, 1, 5);
+  const tip = new T.ConeGeometry(0.8, 1, 5);
+  for (let j = 0; j < 5; j++) {
+    const z = (j - 2) * 1.26;
+    const rock = part(
+      props.rock,
+      stone,
+      j % 2 ? 0x68576f : 0x836563,
+      0,
+      0.5,
+      z,
+      0.68,
+      j % 2 ? 0.71 : 0.82,
+      0.92,
+    );
+    rock.rotation.y = j * 1.7;
+    part(props.rock, stone, 0x86bf34, 0, 1.05, z, 0.54, 0.23, 0.68).rotation.y =
+      j * 1.7;
+    const crystal = new T.Group();
+    crystal.position.z = z;
+    crystal.rotation.x = ((j % 3) - 1) * 0.18;
+    props.crystal.add(crystal);
+    const h = j % 2 ? 0.72 : 1.07;
+    part(crystal, shard, 0x6f48ca, 0, h / 2, 0, 0.55, h, 0.65);
+    part(crystal, tip, 0x32daf0, 0, h + 0.31, 0, 0.55, 0.62, 0.65);
+    part(crystal, stone, 0xe0fcff, -0.26, h * 0.75, 0.26, 0.06, 0.23, 0.08);
+    part(props.spring, trunk, 0xffdf86, 0, 0.25, z, 0.28, 0.53, 0.28);
+    part(props.spring, cap, 0xef2946, 0, 0.42, z, 0.75, 0.46, 0.71);
+    for (const side of [-1, 1])
+      part(
+        props.spring,
+        stone,
+        0xfffbd9,
+        -0.37,
+        0.76,
+        z + side * 0.26,
+        0.14,
+        0.066,
+        0.13,
+      ).rotation.z = 0.4;
+    part(props.spring, stone, 0xfffbd9, 0.2, 0.86, z, 0.13, 0.053, 0.12);
+  }
+  for (const z of [-3.14, 3.14]) {
+    part(props.rail, box, 0x113c55, 0, 0.46, z, 0.26, 0.94, 0.24);
+    part(props.rail, stone, 0xffca21, 0, 0.98, z, 0.19, 0.18, 0.19);
+    part(props.rail, box, 0x113c55, 0, 0.08, z, 1.05, 0.16, 0.3);
+  }
+  for (let n = 0; n < 13; n++)
+    part(
+      props.rail,
+      box,
+      n % 2 ? 0xfffaf0 : 0xf84513,
+      0,
+      0.71,
+      (n - 6) * 0.48,
+      0.23,
+      0.32,
+      0.48,
+    );
   const hurdles = Array.from({ length: stationCount }, () => {
     const marker = new T.Group();
     scene.add(marker);
@@ -464,7 +555,12 @@ export function ridge(scene: T.Scene) {
     const star = new T.Mesh(gem, gold);
     star.position.set(0, 2.87, 1.55);
     marker.add(star);
-    return { star, pile, marker, launch };
+    const objects = Object.entries(props).map(([kind, prop]) => {
+      const object = prop.clone();
+      marker.add(object);
+      return { kind, object };
+    });
+    return { star, pile, marker, launch, objects };
   });
   // Reuse a single set of scenery and lights across visits and rematches.
   const weather = [new T.Group(), new T.Group(), new T.Group()];
@@ -479,7 +575,7 @@ export function ridge(scene: T.Scene) {
     transparent: true,
     opacity: 0.65,
   });
-  for (const x of [26, 111, 191]) {
+  for (const x of [26, 123, 210, 313, 399]) {
     const z = bend(x) - 12;
     for (let j = -9; j <= 9; j++) {
       const side = Math.abs(j) > 6;
@@ -519,8 +615,8 @@ export function ridge(scene: T.Scene) {
     }
   }
   // Golden-leaf crowns and glacier spires break up the pine silhouettes.
-  for (let i = 0; i < 45; i++) {
-    const x = rand() * 255,
+  for (let i = 0; i < 75; i++) {
+    const x = rand() * (finish + 15),
       z = bend(x) - 7 - rand() * 8;
     const canopy = new T.Mesh(
       stone,

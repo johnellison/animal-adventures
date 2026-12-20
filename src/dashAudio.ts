@@ -47,6 +47,7 @@ const chords = [
 ];
 const hz = (note: number) => 440 * 2 ** ((note - 69) / 12);
 export type Cue =
+  | "spring"
   | "jump"
   | "duck"
   | "star"
@@ -152,6 +153,10 @@ export function instruments(ctx: BaseAudioContext, output: GainNode) {
     switch (kind) {
       case "pick":
         bell(t, [62, 69, 66][dino], 0.058, 0.69);
+        break;
+      case "spring":
+        voice(t, base, 0.5, 0.063, 0.043, base * 3, "triangle");
+        bell(t + 0.18, 81, 0.035, 0.48);
         break;
       case "jump":
         voice(t, base, 0.36, 0.064, 0.034, base * 2.25, "triangle");
@@ -279,7 +284,7 @@ export function dashAudio() {
     if (!output) return;
     // Only the local runner makes sounds. Drop old events on a replay correction.
     if (c.seconds >= before.seconds && c.seconds - before.seconds < 0.4) {
-      if (now.jump && !before.jump) cue("jump", c.dino);
+      if (now.jump && !before.jump) cue(c.spring ? "spring" : "jump", c.dino);
       if (now.duck && !before.duck) cue("duck", c.dino);
       if (now.blocked && !before.blocked) cue("bump");
       if (now.star > before.star && now.passed === before.passed + 1)
