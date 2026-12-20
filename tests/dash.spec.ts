@@ -6,6 +6,7 @@ import {
   underground,
   fire,
   held,
+  powerInput,
   pickup,
   iceStations,
   flightTime,
@@ -212,9 +213,10 @@ test("spring launches, late rock stripes and clean trios change the race", () =>
   expect(run.seconds).toBeLessThan(70);
 });
 
-test("only a caught blue star fires, the target thaws and is protected", () => {
+test("older races preserve the original ice shield after a caught blue star", () => {
   const c = newClimb(false, 3, 81),
     r = newClimb(false, 0, 81);
+  r.rapid = c.rapid = false;
   fire(c, [r]);
   expect(c.shots).toBe(0);
   for (let i = 0; i < 800 && !c.ice; i++) {
@@ -461,4 +463,84 @@ test("a lightning-assisted takeoff cannot duplicate a previous golden jump", () 
   expect(c.stars).toBe(2);
   expect(c.precise).toBe(1);
   expect(c.queued).toBe(false);
+});
+
+test("a second shot can launch immediately after impact or a dodge", () => {
+  for (const kind of ["ice", "fire", "dodge"]) {
+    const a = newClimb(false, 0, 1);
+    const b = newClimb(false, 1, 1);
+    const c = newClimb(false, 2, 1);
+    if (kind === "ice") a.ice = true;
+    else a.item = "fire";
+    if (kind === "dodge") b.surge = 2;
+    fire(a, [b]);
+    c.ice = true;
+    c.heldAt = 1;
+    const input = powerInput();
+    input.press(c, 0);
+    const tick = (now: number) => input.tick(c, [b], now, () => fire(c, [b]));
+    expect(tick(0)).toBe("queued");
+    expect(c.shots).toBe(0);
+    advanceClimb(b, flightTime + 0.01);
+    expect(b.immune).toBe(0);
+    expect(
+      kind === "ice" ? b.frozen : kind === "fire" ? b.scorch : b.evaded,
+    ).toBeGreaterThan(0);
+    tick(1060);
+    expect(c.shots).toBe(1);
+    expect(b.incoming).toBe(flightTime);
+    tick(2100);
+    expect(c.shots).toBe(1);
+  }
+});
+
+test("a queued fireball waits for the same route and survives a late dive correction", () => {
+  const c = newClimb(false, 1, 0);
+  const r = newClimb(false, 2, 0);
+  c.item = "fire";
+  c.heldAt = 5;
+  const input = powerInput();
+  input.press(c, 0);
+  let sent = 0;
+  const tick = (now: number) => input.tick(c, [r], now, () => sent++);
+  tick(0);
+  c.item = "";
+  tick(40);
+  c.item = "fire";
+  r.caveEnd = 60;
+  expect(tick(750)).toBe("queued");
+  expect(sent).toBe(1);
+  r.distance = 61;
+  tick(1200);
+  expect(sent).toBe(2);
+  c.heldAt = 11;
+  expect(tick(2000)).toBe("ready");
+  expect(sent).toBe(2);
+  c.frozen = 0.8;
+  input.press(c, 2100);
+  expect(tick(2200)).toBe("queued");
+  c.frozen = 0;
+  tick(2900);
+  expect(sent).toBe(3);
+  expect(tick(15000)).toBe("ready");
+  input.press(c, 16000);
+  r.done = true;
+  expect(tick(16000)).toBe("end");
+  expect(sent).toBe(3);
+});
+
+test("replays keep their starting rules when a third racer follows up with ice", () => {
+  const players = [0, 1, 2].map((dino) => ({
+    dino,
+    ready: true,
+    left: false,
+    jumps: [1940, 4800],
+    shots: dino === 0 ? [5680] : dino === 2 ? [6850] : [],
+  }));
+  const replay = raceReplay();
+  const current = replay(players, 7000, 0, true, true, true);
+  const prior = replay(players, 7000, 0, true, true, false);
+  expect(current[1].immune).toBe(0);
+  expect(prior[1].immune).toBeGreaterThan(4);
+  expect(replay(players, 7000, 0, true, true, true)).toEqual(current);
 });

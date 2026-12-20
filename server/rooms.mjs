@@ -167,12 +167,21 @@ export async function update(store, request, now = Date.now()) {
     if (adventure && (op === "create" || op === "join")) {
       const supported = request.shelter === true;
       const items = supported && request.items === true;
+      const rapid = items && request.rapid === true;
       requireValue(
-        !room.start || ((!room.shelter || supported) && (!room.items || items)),
+        !room.start ||
+          ((!room.shelter || supported) &&
+            (!room.items || items) &&
+            (!room.rapid || rapid)),
         // The previous client retains the saved seat only for Busy errors.
         "Busy race. Refresh the game before rejoining.",
       );
-      if (me.shelter !== supported || me.items !== items) {
+      if (
+        me.shelter !== supported ||
+        me.items !== items ||
+        me.rapid !== rapid
+      ) {
+        me.rapid = rapid;
         me.items = items;
         me.shelter = supported;
         changed = true;
@@ -194,7 +203,13 @@ export async function update(store, request, now = Date.now()) {
     // Commit the entire scorecard in one conditional write. Once committed,
     // no late move, stale poll or departure can change anyone's result.
     if (modern && room.start && !room.final && elapsed >= 58000) {
-      const rows = score(players, room.course, !!room.shelter, !!room.items);
+      const rows = score(
+        players,
+        room.course,
+        !!room.shelter,
+        !!room.items,
+        !!room.rapid,
+      );
       if (
         elapsed >= timeout + 2000 ||
         rows.every((row) =>
@@ -287,6 +302,7 @@ export async function update(store, request, now = Date.now()) {
       );
       room.shelter = adventure && players.every((p) => p.shelter);
       room.items = room.shelter && players.every((p) => p.items);
+      room.rapid = room.items && players.every((p) => p.rapid);
       room.start = Math.max(now, Date.now()) + 5500;
       changed = true;
     } else if (
@@ -350,6 +366,7 @@ export async function update(store, request, now = Date.now()) {
       room.shelter =
         !!nextLeg && adventure && room.players.every((p) => p.shelter);
       room.items = room.shelter && room.players.every((p) => p.items);
+      room.rapid = room.items && room.players.every((p) => p.rapid);
       for (const p of room.players) {
         p.ready = !!nextLeg;
         delete p.leftAt;
@@ -372,6 +389,7 @@ export async function update(store, request, now = Date.now()) {
       start: room.start,
       shelter: !!room.shelter,
       items: !!room.items,
+      rapid: !!room.rapid,
       me: me.dino,
       host,
       final: room.final,

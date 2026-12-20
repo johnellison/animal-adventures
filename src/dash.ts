@@ -1,5 +1,6 @@
 import {
   ArrowUp,
+  Hourglass,
   Snowflake,
   Flame,
   Zap,
@@ -34,6 +35,7 @@ import {
   underground,
   pickup,
   held,
+  powerInput,
   cupTable,
   type Score,
   timeout,
@@ -103,6 +105,7 @@ export function openDash(
   standalone = false,
 ) {
   let c = newClimb(false, selected);
+  const powerKey = powerInput();
   let network: ReturnType<typeof connectRoom> | undefined;
   let others: Climb[] | undefined;
   let view = "",
@@ -275,6 +278,7 @@ export function openDash(
     "</div>";
   function run() {
     if (!loaded) return;
+    powerKey.clear();
     track?.start(c, mode === "paused");
     mode = "run";
     panel.innerHTML =
@@ -384,24 +388,38 @@ export function openDash(
     const tip = find(".dash-tip");
     const ice = find('[data-dash="ice"]');
     const tunnel = find('[data-dash="tunnel"]');
+    const state = powerKey.tick(c, others, performance.now(), () => {
+      if (network) void network.move("ice");
+      else fire(c);
+    });
     const power = held(c),
       prize = pickup(c, c.passed);
     ice.hidden = !power || c.done;
-    if (ice.dataset.item !== power) {
+    if (ice.dataset.item !== power || ice.dataset.state !== state) {
       ice.dataset.item = power;
+      ice.dataset.state = state;
+      const symbol =
+        power === "boost" ? Zap : power === "fire" ? Flame : Snowflake;
+      const name =
+        power === "boost" ? "Boost" : power === "fire" ? "Fire" : "Ice";
       ice.innerHTML =
-        power === "boost"
-          ? icon(Zap) + " Boost →"
-          : power === "fire"
-            ? icon(Flame) + " Fire →"
-            : icon(Snowflake) + " Ice →";
+        state === "end"
+          ? icon(Flag) + " Safe"
+          : state === "queued"
+            ? icon(symbol) + " " + icon(Hourglass)
+            : icon(symbol) + " " + name + " →";
+      ice.setAttribute("aria-disabled", String(state === "end"));
       ice.setAttribute(
         "aria-label",
-        power === "boost"
-          ? "Use super boost"
-          : power === "fire"
-            ? "Shoot fireball"
-            : "Shoot ice",
+        state === "end"
+          ? "No racers left to target"
+          : state === "queued"
+            ? name + " queued"
+            : power === "boost"
+              ? "Use super boost"
+              : power === "fire"
+                ? "Shoot fireball"
+                : "Shoot ice",
       );
     }
     tunnel.hidden = !caveOpen(c);
@@ -507,15 +525,19 @@ export function openDash(
             ? c.fiery
               ? "Fire away!"
               : "Ice away!"
-            : c.surge
-              ? "⚡ Super boost!"
-              : c.evaded
-                ? "Fire dodged!"
-                : c.scorch
-                  ? "Warming up…"
-                  : underground(c)
-                    ? "◆ Crystal cave"
-                    : chain;
+            : state === "queued" && power
+              ? power === "boost"
+                ? "Boost queued"
+                : "Aiming…"
+              : c.surge
+                ? "⚡ Super boost!"
+                : c.evaded
+                  ? "Fire dodged!"
+                  : c.scorch
+                    ? "Warming up…"
+                    : underground(c)
+                      ? "◆ Crystal cave"
+                      : chain;
     if (badge.textContent !== info) badge.textContent = info;
     const waiting = find(".arrival");
     if (network) {
@@ -667,6 +689,7 @@ export function openDash(
     (find("input") as HTMLInputElement).value = code;
   }
   function disconnect() {
+    powerKey.clear();
     track?.hush();
     celebrated = -1;
     network?.close();
@@ -842,6 +865,7 @@ export function openDash(
       r.course,
       !!r.shelter,
       !!r.items,
+      !!r.rapid,
     ).filter(
       (p) =>
         p.done || !r.players.find((player) => player.dino === p.dino)?.left,
@@ -983,15 +1007,12 @@ export function openDash(
     options,
   );
   function special(op: "tunnel" | "ice") {
-    if (
-      mode !== "run" ||
-      c.done ||
-      (op === "ice" ? !held(c) || c.frozen || c.caught : !caveOpen(c))
-    )
-      return;
-    if (network) void network.move(op);
-    else if (op === "tunnel") dive(c);
-    else fire(c);
+    if (mode !== "run" || c.done) return;
+    if (op === "ice") powerKey.press(c, performance.now());
+    else if (caveOpen(c)) {
+      if (network) void network.move(op);
+      else dive(c);
+    }
   }
   function move() {
     if (mode !== "run" || c.done || c.queued || c.jump || c.duck || c.caught)
@@ -1235,6 +1256,7 @@ export function openDash(
     "visibilitychange",
     () => {
       if (document.hidden) {
+        powerKey.clear();
         track?.hush();
         stop();
       }

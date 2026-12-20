@@ -5,6 +5,7 @@ export type Room = {
   version: number;
   shelter?: boolean;
   items?: boolean;
+  rapid?: boolean;
   course: number;
   round: number;
   start: number;
@@ -121,6 +122,7 @@ export function connectRoom(
           rules: 6,
           shelter: true,
           items: true,
+          rapid: true,
           resume:
             op === "join" && prior && prior.split(":")[1] === key
               ? prior.split(":").length === 3
@@ -138,7 +140,9 @@ export function connectRoom(
           accept,
         }),
         cache: "no-store",
-        signal: AbortSignal.timeout(op === "jump" ? 1350 : 6500),
+        signal: AbortSignal.timeout(
+          op === "jump" || op === "ice" ? 1350 : 6500,
+        ),
       });
       data = await response.json();
       if (!response.ok && response.status === 400)

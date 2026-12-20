@@ -144,6 +144,8 @@ export function newClimb(
     tunnels: 0,
     ice: false,
     items: true,
+    rapid: true,
+    heldAt: -1,
     item: "",
     surge: 0,
     boosts: 0,
@@ -244,10 +246,51 @@ export function dive(c, racers = []) {
 }
 /** @param {ReturnType<typeof newClimb>} c
  * @param {ReturnType<typeof newClimb>[]} [rivals] */
-export function fire(c, rivals) {
+export function aim(c, rivals) {
   const power = held(c);
-  if (!power || c.frozen || c.done || c.flight || c.caught) return;
-  if (power === "boost") {
+  if (!power || c.done) return "end";
+  if (c.frozen || c.flight || c.caught) return "wait";
+  if (power === "boost") return "boost";
+  if (!rivals) {
+    if (c.rival >= finish - 9) return "end";
+    return underground(c) ? "wait" : "pip";
+  }
+  // Prefer the closest runner in front. A leader can fire back.
+  // Stable ties make the choice independent of host and lane ordering.
+  const rank = (/** @type {ReturnType<typeof newClimb>} */ r) =>
+    Math.abs(r.distance - c.distance) +
+    (r.distance < c.distance ? finish + 1 : 0);
+  // Allow for a rival starting a super boost during flight.
+  const exitMargin = stride * (c.items ? 1.7 : 1.22) * flightTime;
+
+  const racing = rivals.filter(
+    (r) =>
+      r.dino !== c.dino &&
+      !r.done &&
+      r.distance < finish - Math.max(9, exitMargin),
+  );
+  if (!racing.length) return "end";
+  return (
+    racing
+      .filter(
+        (r) =>
+          sameRoute(c, r) &&
+          (!c.shelter ||
+            !underground(c) ||
+            c.caveEnd - Math.max(c.distance, r.distance) > exitMargin) &&
+          !r.immune &&
+          !r.incoming,
+      )
+      .sort((a, b) => rank(a) - rank(b) || a.dino - b.dino)[0] ?? "wait"
+  );
+}
+/** @param {ReturnType<typeof newClimb>} c
+ * @param {ReturnType<typeof newClimb>[]} [rivals] */
+export function fire(c, rivals) {
+  const victim = aim(c, rivals);
+  if (victim === "end" || victim === "wait") return;
+  const power = held(c);
+  if (victim === "boost") {
     c.item = "";
     c.surge = 2.6;
     c.boosts++;
@@ -259,35 +302,11 @@ export function fire(c, rivals) {
     }
     return;
   }
-  if (rivals) {
-    // Prefer the closest runner in front. A leader can fire back.
-    // Stable ties make the choice independent of host and lane ordering.
-    const rank = (/** @type {ReturnType<typeof newClimb>} */ r) =>
-      Math.abs(r.distance - c.distance) +
-      (r.distance < c.distance ? finish + 1 : 0);
-    // Allow for a rival starting a super boost during flight.
-    const exitMargin = stride * (c.items ? 1.7 : 1.22) * flightTime;
-    const victim = rivals
-      .filter(
-        (r) =>
-          r.dino !== c.dino &&
-          sameRoute(c, r) &&
-          (!c.shelter ||
-            !underground(c) ||
-            c.caveEnd - Math.max(c.distance, r.distance) > exitMargin) &&
-          !r.done &&
-          !r.immune &&
-          !r.incoming &&
-          r.distance < finish - Math.max(9, exitMargin),
-      )
-      .sort((a, b) => rank(a) - rank(b) || a.dino - b.dino)[0];
-    if (!victim) return;
+  if (victim === "pip") c.target = 4;
+  else {
     victim.incoming = flightTime;
     victim.burning = power === "fire";
     c.target = victim.dino;
-  } else {
-    if (underground(c) || c.rival >= finish - 9) return;
-    c.target = 4;
   }
   c.fiery = power === "fire";
   c.item = "";
@@ -362,7 +381,8 @@ export function advanceClimb(c, duration) {
           if (jumpHeight(c.jump / airtime) > 0.4 || c.surge) c.evaded = 0.88;
           else c.scorch = 1.4;
         } else c.frozen = freezeTime;
-        c.immune = 5;
+        // Preserve replays for races started before the shield was retired.
+        if (!c.rapid) c.immune = 5;
       }
     }
     // Preserve the jump arc and queued controls while the clock runs.
@@ -463,7 +483,8 @@ export function advanceClimb(c, duration) {
       if (c.surge || jumpHeight(c.jump / airtime) > 0.4) {
         c.stars++;
         const power = pickup(c, c.passed - 1);
-        if (!held(c)) {
+        if (power && !held(c)) {
+          c.heldAt = c.passed - 1;
           if (power === "ice") c.ice = true;
           else c.item = power;
         }
@@ -500,8 +521,15 @@ export function raceReplay() {
   let racers = [];
   /** @type {number[]} */
   let clocks = [];
-  /** @param {import("./climb").Entrant[]} players @param {number} ms @param {number} course @param {boolean} [shelter] @param {boolean} [items] */
-  return (players, ms, course, shelter = true, items = shelter) => {
+  /** @param {import("./climb").Entrant[]} players @param {number} ms @param {number} course @param {boolean} [shelter] @param {boolean} [items] @param {boolean} [rapid] */
+  return (
+    players,
+    ms,
+    course,
+    shelter = true,
+    items = shelter,
+    rapid = items,
+  ) => {
     const now = Math.min(ms, timeout);
     const limits = players.map((p) => Math.min(now, p.leftAt ?? Infinity));
     const events = players.flatMap((p, index) =>
@@ -514,6 +542,7 @@ export function raceReplay() {
     const signature = JSON.stringify([
       shelter,
       items,
+      rapid,
       course,
       players.map((p) => [p.dino, p.leftAt]),
       events,
@@ -524,6 +553,7 @@ export function raceReplay() {
         ...newClimb(false, p.dino, course),
         shelter,
         items,
+        rapid,
       }));
       clocks = players.map(() => 0);
       events.sort(
@@ -559,9 +589,15 @@ export function raceReplay() {
 export const standings = raceReplay();
 
 // Round only the final replay. Tied tenths share a place and its points.
-/** @param {import("./climb").Entrant[]} players @param {number} course @param {boolean} [shelter] @param {boolean} [items] */
-export function score(players, course, shelter = true, items = shelter) {
-  const runners = raceReplay()(players, timeout, course, shelter, items);
+/** @param {import("./climb").Entrant[]} players @param {number} course @param {boolean} [shelter] @param {boolean} [items] @param {boolean} [rapid] */
+export function score(
+  players,
+  course,
+  shelter = true,
+  items = shelter,
+  rapid = items,
+) {
+  const runners = raceReplay()(players, timeout, course, shelter, items, rapid);
   return runners
     .map((r) => {
       const ticks = Math.round(r.seconds * 10);

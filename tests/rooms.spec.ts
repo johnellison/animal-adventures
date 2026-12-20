@@ -331,3 +331,52 @@ test("new pickups wait for every player to update and the next starting line", a
   );
   expect((await send("join", guest, second.start + 600)).items).toBe(true);
 });
+
+test("rapid rules require items and every active seat at a starting line", async () => {
+  for (const guest of [
+    { items: false, rapid: true },
+    { items: true, rapid: false },
+    { items: true, rapid: true },
+  ]) {
+    const store = storage();
+    const keys = ["a", "b", "c"].map((n) => n.repeat(32));
+    const latest = { rules: 6, shelter: true, items: true, rapid: true };
+    const { code } = await update(store, {
+      ...latest,
+      op: "create",
+      key: keys[0],
+      cup: true,
+    });
+    const send = (op: string, seat: number, now = Date.now(), support = {}) =>
+      update(
+        store,
+        {
+          ...latest,
+          ...support,
+          op,
+          code,
+          key: keys[seat],
+          current: seat,
+          round: 1,
+        },
+        now,
+      );
+    await send("join", 1);
+    await send("join", 2, Date.now(), guest);
+    for (const seat of [0, 1, 2]) await send("ready", seat);
+    const first = await send("start", 0);
+    const enabled = guest.items && guest.rapid;
+    expect(first.items).toBe(guest.items);
+    expect(first.rapid).toBe(enabled);
+    // Upgrading the last seat keeps this leg's accepted input history intact.
+    expect((await send("join", 2, first.start + 500)).rapid).toBe(enabled);
+    for (const seat of [1, 2])
+      await send("sync", seat, first.start + timeout + 2200);
+    const next = await send("again", 0, first.start + timeout + 3000);
+    expect(next.rapid).toBe(true);
+    await expect(
+      send("join", 1, next.start + 100, { rapid: false }),
+    ).rejects.toThrow(/Busy.*Refresh/);
+    expect((await send("join", 1, next.start + 600)).rapid).toBe(true);
+  }
+});

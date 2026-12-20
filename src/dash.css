@@ -1120,3 +1120,12 @@
     width: min(43vw, 100vw - 210px);
   }
 }
+.ice-key[data-state="queued"] {
+  outline: 3px solid #ffe04d;
+  outline-offset: 2px;
+}
+.ice-key[data-state="end"] {
+  background: #284350;
+  color: #fff;
+  cursor: default;
+}
