@@ -125,6 +125,7 @@ export function newClimb(
     stumbled: false,
     queued: false,
     sweet: false,
+    sweetAt: -1,
     powers: false,
     shieldUsed: false,
     powerTime: 0,
@@ -251,7 +252,11 @@ export function fire(c, rivals) {
     c.surge = 2.6;
     c.boosts++;
     c.scorch = 0;
-    if (c.blocked) leap(c);
+    if (c.blocked) {
+      c.sweet = false;
+      c.sweetAt = -1;
+      leap(c);
+    }
     return;
   }
   if (rivals) {
@@ -311,6 +316,7 @@ export function act(c) {
     const gap = c.logs[c.passed] - c.distance;
     const mark = takeoff(c.kinds[c.passed]);
     c.sweet = Math.abs(gap - mark) <= 0.5 && !c.blocked;
+    c.sweetAt = c.sweet ? c.passed : -1;
     if (gap > mark + 0.5 && gap < 10.5 && !c.blocked) c.queued = true;
     else leap(c);
   }
@@ -386,7 +392,12 @@ export function advanceClimb(c, duration) {
     // The boost handles the next takeoff for a young racer. Fire slows
     // ground speed only so it cannot spoil a jump already in progress.
     const ahead = c.logs[c.passed] - c.distance;
-    if (c.surge && !c.jump && !c.duck && ahead > 0 && ahead <= 6.45) leap(c);
+    if (c.surge && !c.jump && !c.duck && ahead > 0 && ahead <= 6.45) {
+      c.queued = false;
+      c.sweet = false;
+      c.sweetAt = -1;
+      leap(c);
+    }
     const before = c.distance;
     const speed = c.surge
       ? 1.7
@@ -445,6 +456,9 @@ export function advanceClimb(c, duration) {
         c.bestStreak = Math.max(c.bestStreak, c.streak);
       }
       c.stumbled = false;
+      // A boost can collect a second star without another button press.
+      // Only the station where the racer timed the jump can earn gold.
+      if (c.items && c.sweetAt !== c.passed) c.sweet = false;
       c.passed++;
       if (c.surge || jumpHeight(c.jump / airtime) > 0.4) {
         c.stars++;

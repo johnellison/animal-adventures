@@ -447,3 +447,18 @@ test("the same recorded inputs use only the available items for that race", () =
   expect(previous.fiery).toBe(false);
   expect(replay([rival, player], 18000, 0, true, true)).toEqual([hit, modern]);
 });
+
+test("a lightning-assisted takeoff cannot duplicate a previous golden jump", () => {
+  const c = newClimb(false, 0, 5);
+  c.distance = c.logs[0] - takeoff(c.kinds[0]);
+  act(c);
+  advanceClimb(c, 0.95);
+  expect(c.precise).toBe(1);
+  c.item = "boost";
+  fire(c);
+  advanceClimb(c, 2.41);
+  expect(c.passed).toBe(2);
+  expect(c.stars).toBe(2);
+  expect(c.precise).toBe(1);
+  expect(c.queued).toBe(false);
+});
