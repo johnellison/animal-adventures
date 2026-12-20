@@ -280,4 +280,13 @@ test("cave protection changes only at the next race after the last player refres
   await call("sync", guest, start.start + timeout + 2300);
   const next = await call("again", key, start.start + timeout + 3000);
   expect(next.shelter).toBe(true);
+  // A tab with the previous client shares this seat. It clears the
+  // saved key on every rejected join except for retryable Busy errors.
+  await expect(call("join", key, next.start + 100, false)).rejects.toThrow(
+    /Busy.*Refresh/,
+  );
+  const resumed = await call("join", key, next.start + 500);
+  expect(resumed.host).toBe(true);
+  expect(resumed.round).toBe(next.round);
+  expect(resumed.shelter).toBe(true);
 });

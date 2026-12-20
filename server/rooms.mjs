@@ -168,7 +168,8 @@ export async function update(store, request, now = Date.now()) {
       const supported = request.shelter === true;
       requireValue(
         !room.start || !room.shelter || supported,
-        "Refresh the game before rejoining.",
+        // The previous client retains the saved seat only for Busy errors.
+        "Busy race. Refresh the game before rejoining.",
       );
       if (me.shelter !== supported) {
         me.shelter = supported;
