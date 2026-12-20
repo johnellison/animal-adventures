@@ -34,7 +34,84 @@ export function dragon(scene: T.Scene) {
   part(beast, plum, 0.2, 0, 0, 1.45, 0.64, 0.57);
   part(beast, gold, 0, -0.27, 0, 1.2, 0.46, 0.49);
   part(beast, plum, -0.97, 0.48, 0, 0.88, 0.79, 0.75);
-  part(beast, berry, -1.62, 0.28, 0, 0.74, 0.4, 0.53);
+  part(beast, berry, -1.65, 0.36, 0, 0.74, 0.31, 0.53);
+  const jaw = new T.Group();
+  jaw.position.set(-1.26, 0.07, 0);
+  beast.add(jaw);
+  part(jaw, plum, -0.46, -0.06, 0, 0.62, 0.145, 0.46);
+  part(jaw, 0xff7957, -0.57, 0.02, 0, 0.5, 0.09, 0.41);
+  for (const side of [-1, 1]) {
+    part(beast, 0x402043, -2.17, 0.46, side * 0.24, 0.12, 0.075, 0.09);
+    part(
+      beast,
+      0xffefc4,
+      -1.92,
+      0.1,
+      side * 0.35,
+      0.072,
+      0.21,
+      0.063,
+      true,
+    ).rotation.z = Math.PI;
+  }
+  // The jet is attached to the mouth. Its warm core and darker outer
+  // tongues share one reusable mesh shape and never change hit detection.
+  const breath = new T.Group();
+  breath.name = "Dragon breath";
+  breath.position.set(-2.06, -0.036, 0);
+  beast.add(breath);
+  const paints = [0xff5022, 0xff941a, 0xffdd36, 0xfff8b0].map(
+    (color) => new T.MeshBasicMaterial({ color }),
+  );
+  const lobes = Array.from({ length: 17 }, (_, i) => {
+    const layer = i < 6 ? 0 : i < 11 ? 1 : i < 15 ? 2 : 3;
+    const flame = new T.Mesh(gem, paints[layer]);
+    breath.add(flame);
+    return { flame, layer };
+  });
+  const sparks = Array.from({ length: 13 }, (_, i) => {
+    const ember = new T.Mesh(gem, paints[(i % 3) + 1]);
+    breath.add(ember);
+    return ember;
+  });
+  function exhale(gap: number, time: number, reduce: boolean) {
+    // Retract before the dragon passes the runner, even after a late frame.
+    const power =
+      gap > 1.4 && gap <= 9 ? Math.min(1, (9 - gap) / 1.5, (gap - 1.4) / 2) : 0;
+    jaw.rotation.z = 0.54 * power;
+    breath.visible = power > 0;
+    if (!breath.visible) return;
+    breath.scale.set(power, Math.sqrt(power), Math.sqrt(power));
+    const clock = reduce ? 0 : time;
+    lobes.forEach(({ flame, layer }, i) => {
+      const u = (i - [0, 6, 11, 15][layer]) / [5, 4, 3, 1][layer];
+      const t = u * (1 - 0.13 * layer);
+      const ripple = Math.sin(clock * 13 - t * 8 + layer * 0.18);
+      const radius =
+        (0.13 + 0.56 * Math.sin(Math.PI * t * 0.82)) * (1 - 0.16 * layer);
+      flame.position.set(
+        -0.22 - 3.48 * t,
+        -0.17 * t + 0.22 * t * ripple + 0.27 * t * t + (i === 5 ? 0.28 : 0),
+        layer * radius * 0.28,
+      );
+      flame.scale.set(
+        0.57 + 0.18 * u,
+        radius * (1 + 0.1 * ripple),
+        radius * 0.94,
+      );
+      flame.rotation.z = 0.22 * ripple;
+    });
+    sparks.forEach((ember, i) => {
+      const u = (i * 0.38197 + clock * 0.97) % 1;
+      const size = 0.091 * Math.sin(Math.PI * u);
+      ember.scale.set(1.75 * size, size, size);
+      ember.position.set(
+        -0.3 - 4.4 * u,
+        u * ((i % 2 ? 1 : -1) * (0.76 + 0.16 * (i % 4)) + 0.46 * u),
+        0.17 + 0.46 * u * Math.sin(i),
+      );
+    });
+  }
   const tail = Array.from({ length: 8 }, (_, i) => {
     const r = 0.47 - i * 0.05;
     part(
@@ -109,12 +186,17 @@ export function dragon(scene: T.Scene) {
     }
     return wing;
   });
-  return (c: Climb, time: number, reduce: boolean) => {
+  return (c: Climb, time: number, reduce: boolean, hide = false) => {
+    if (hide) {
+      beast.visible = false;
+      return;
+    }
     const ahead = c.attacks[c.dragon] - c.distance;
     const after = c.distance - c.attacks[c.dragon - 1];
     const approach = ahead <= 13;
     beast.visible = !!(approach || c.caught || after < 4);
     if (!beast.visible) return;
+    exhale(approach && !c.caught ? ahead : 0, time, reduce);
     const dx = c.caught ? 0 : approach ? ahead * 0.88 : -after * 1.65;
     const y = c.caught
       ? 2.46 +

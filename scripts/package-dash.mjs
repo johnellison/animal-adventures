@@ -26,11 +26,14 @@ for (const name of [
   "dash.ts",
   "dash.css",
   "dashScene.ts",
+  "ankylosaurus.ts",
   "climb.ts",
+  "rules.mjs",
   "online.ts",
   "ridge.ts",
   "dragon.ts",
   "audio.ts",
+  "dashAudio.ts",
 ])
   include("src/" + name);
 for (const file of ["stage.ts", "base.css", "pages/index.astro"])

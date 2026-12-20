@@ -12,7 +12,13 @@ async function conditional(change) {
 }
 const store = {
   async read(path) {
-    const data = await get(path, { access: "private", useCache: false });
+    // Large scorecards can be compressed in transit. Read the original
+    // representation so its ETag can be used for conditional writes.
+    const data = await get(path, {
+      access: "private",
+      useCache: false,
+      headers: { "Accept-Encoding": "identity" },
+    });
     if (!data || data.statusCode !== 200) return null;
     return {
       room: await new Response(data.stream).json(),
